@@ -4491,7 +4491,7 @@ do {
           "obtenu \(String(describing: trouveEspace.first?.titre))")
 }
 
-section("Barre · règles de sûreté", attendu: 20)
+section("Barre · règles de sûreté", attendu: 22)
 do {
     check("un champ texte est accepté", roleEstChampDeTexte("AXTextField"))
     check("une zone de texte est acceptée", roleEstChampDeTexte("AXTextArea"))
@@ -4514,6 +4514,8 @@ do {
     check("notre propre application est refusée", !autorisee(notreApp: true))
     check("une application exclue est refusée", !autorisee(exclues: ["com.apple.TextEdit"]))
     check("un terminal est refusé", !autorisee(app: "com.apple.Terminal"))
+    check("cmux est refusé, son Tab fait la complétion du shell",
+          !autorisee(app: "com.cmuxterm.app"))
     check("la saisie sécurisée est refusée", !autorisee(securisee: true))
     check("un champ non textuel est refusé", !autorisee(role: "AXButton"))
 
@@ -4530,6 +4532,11 @@ do {
     check("Cmd+Tab garde son sens", !tab(commande: true))
     check("Ctrl+Tab garde son sens", !tab(controle: true))
     check("Option+Tab garde son sens", !tab(option: true))
+    // Demandé explicitement le 2026-12-13 : Tab est la SEULE touche qui valide.
+    // Entrée doit toujours écrire dans le champ, jamais insérer une suggestion.
+    check("Entrée n'est jamais une validation",
+          !doitAccepterTab(.retour, commande: false, controle: false, option: false,
+                           majuscule: false, barreVisible: true, aDesSuggestions: true))
 }
 
 section("Store · dictionnaire", attendu: 14)
