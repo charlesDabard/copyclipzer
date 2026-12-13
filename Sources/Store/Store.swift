@@ -316,14 +316,14 @@ final class Store {
     /// requête est donc un simple `LIKE 'préfixe%'`, sans FTS et sans replier chaque
     /// titre en Swift à chaque frappe.
     func candidatsDeFrappe(pour prefixe: String, limit: Int) throws -> [ClipItem] {
-        let p = cleDeFrappe(prefixe.trimmingCharacters(in: .whitespacesAndNewlines))
+        let p = cleDeRecherche(prefixe)
         guard !p.isEmpty, limit > 0 else { return [] }
         let motif = p.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_") + "%"
         return try db.query("""
         SELECT * FROM item
-        WHERE searchNormalise LIKE ? ESCAPE '\\'
+        WHERE TRIM(searchNormalise, ' ' || char(9) || char(10) || char(13)) LIKE ? ESCAPE '\\'
         ORDER BY createdAt DESC LIMIT ?
         """, [.text(motif), .int(Int64(limit))]).compactMap(Store.decode)
     }

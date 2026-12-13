@@ -4341,7 +4341,7 @@ do {
           "un second fn+Maj laisserait le panneau ouvert")
 }
 
-section("Frappe · tampon de mot", attendu: 23)
+section("Frappe · tampon de mot", attendu: 24)
 do {
     // Classification : les codes sont ceux de CGEvent, et une touche de texte porte
     // son caractère, pas son code.
@@ -4390,9 +4390,11 @@ do {
           texteNormalise(titre: "", texte: "Facture électronique") == "facture electronique")
     check("la forme repliée joint titre et texte",
           texteNormalise(titre: "École", texte: "maternelle") == "ecole maternelle")
+    check("la forme repliée ignore les espaces de tête",
+          texteNormalise(titre: "", texte: "  École") == "ecole")
 }
 
-section("Barre · suggestions", attendu: 16)
+section("Barre · suggestions", attendu: 17)
 do {
     let dico = [
         DictionnaireEntree(id: "d1", motCle: "adresse",
@@ -4480,6 +4482,13 @@ do {
     check("l'historique le plus récent passe devant",
           ordre.first?.titre == "adresse postale ancienne",
           "obtenu \(String(describing: ordre.first?.titre))")
+
+    let avecEspace = [ClipItem.text(" je crois que les tests", hash: "h5", device: "m", at: 500)]
+    let trouveEspace = suggestionsDeFrappe(mot: "je", dictionnaire: [], historique: avecEspace,
+                                           proposerDictionnaire: false, proposerHistorique: true)
+    check("une entrée qui commence par une espace se trouve par son premier mot",
+          trouveEspace.first?.titre == "je crois que les tests",
+          "obtenu \(String(describing: trouveEspace.first?.titre))")
 }
 
 section("Barre · règles de sûreté", attendu: 20)
@@ -4523,7 +4532,7 @@ do {
     check("Option+Tab garde son sens", !tab(option: true))
 }
 
-section("Store · dictionnaire", attendu: 13)
+section("Store · dictionnaire", attendu: 14)
 do {
     let store = try Store(path: makeSandbox() + "/dico.sqlite")
     let compteVide = try store.compterDictionnaire()
@@ -4580,6 +4589,15 @@ do {
     let trouveeOCR = try store.candidatsDeFrappe(pour: "facture", limit: 10)
     check("une image OCR sans titre se trouve par son texte",
           trouveeOCR.contains { $0.id == "ocr" }, "obtenu \(trouveeOCR.map(\.contentHash))")
+    // Un texte copié qui commence par une espace doit rester trouvable par son premier
+    // mot. La requête rogne les blancs de tête de la colonne, et le filtre pur les
+    // rogne aussi : les 52 entrées de ce cas dans la base réelle restent atteignables.
+    try store.insert(.text("  bonjour le monde", hash: "h4", device: "m", at: 400),
+                     payload: nil, uti: "public.utf8-plain-text")
+    let trouveEspace = try store.candidatsDeFrappe(pour: "bonjour", limit: 10)
+    check("une entrée qui commence par une espace se trouve par son premier mot",
+          trouveEspace.contains { $0.contentHash == "h4" },
+          "obtenu \(trouveEspace.map(\.contentHash))")
     let vide = try store.candidatsDeFrappe(pour: " ", limit: 10)
     check("un préfixe vide ne rend rien", vide.isEmpty)
 }

@@ -109,6 +109,13 @@ func cleDeFrappe(_ texte: String) -> String {
     texte.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
 }
 
+/// La clé de recherche d'un titre ou d'un texte : blocs de tête et de queue retirés
+/// avant le repli. Un texte copié qui commence par une espace reste ainsi trouvable
+/// par son premier mot, et c'est exactement ce que la barre promet.
+func cleDeRecherche(_ texte: String) -> String {
+    cleDeFrappe(texte.trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
 /// La forme repliée d'une entrée, pour la recherche de préfixe de la barre : titre et
 /// texte complets, mis bout à bout, sans espace de tête quand le titre est vide.
 ///
@@ -117,5 +124,6 @@ func cleDeFrappe(_ texte: String) -> String {
 /// une forme qui commençait par une espace, et le préfixe tapé ne la rencontrait
 /// jamais. Mesuré sur la base réelle le 2026-12-13 : 103 entrées dans ce cas.
 func texteNormalise(titre: String, texte: String) -> String {
-    cleDeFrappe([titre, texte].filter { !$0.isEmpty }.joined(separator: " "))
+    cleDeFrappe(([titre, texte].filter { !$0.isEmpty }.joined(separator: " "))
+        .trimmingCharacters(in: .whitespacesAndNewlines))
 }
