@@ -4627,6 +4627,25 @@ do {
           longueurARemplacer(champ: "adr", tampon: "") == nil)
 }
 
+section("Barre · mot de travail", attendu: 8)
+do {
+    check("sans champ, le tampon fait le mot", motDeTravail(buffer: "adr", champ: nil) == "adr")
+    check("le mot du champ qui finit par le tampon est repris",
+          motDeTravail(buffer: "e", champ: "me") == "me")
+    check("un mot existant plus long est repris en entier",
+          motDeTravail(buffer: "s", champ: "bonjours") == "bonjours")
+    check("un champ qui ne finit pas par le tampon est ignoré",
+          motDeTravail(buffer: "e", champ: "bonjour") == "e")
+    check("un tampon vide ne reprend pas un mot existant",
+          motDeTravail(buffer: "", champ: "me") == "")
+    check("un fragment de plusieurs lignes est ignoré",
+          motDeTravail(buffer: "e", champ: "ligne\nme") == "e")
+    check("un fragment trop long est ignoré",
+          motDeTravail(buffer: "e", champ: String(repeating: "a", count: 100) + "e") == "e")
+    check("un fragment qui commence par un symbole de terminal est ignoré",
+          motDeTravail(buffer: "e", champ: ">me") == "e")
+}
+
 verifierLesSections()
 print("\nrésultat : \(passed) ok, \(failures) échec(s)")
 nettoyerLesSandboxes()

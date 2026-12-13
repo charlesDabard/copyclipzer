@@ -14,8 +14,10 @@ final class BarreDeFrappeControleur {
     private let panneau = BarreDeFrappePanel()
 
     private var tampon = TamponDeFrappe()
+    /// Le mot réellement proposé et remplacé : le mot du champ quand l'accessibilité
+    /// le donne, le tampon sinon. Voir `motDeTravail`.
+    private var motAffiche = ""
     private var autorisee = false
-    private var roleDuChamp: String?
     private var suggestions: [SuggestionFrappe] = []
 
     /// Un compteur par mot : une vérification d'accessibilité ou une insertion
@@ -99,24 +101,15 @@ final class BarreDeFrappeControleur {
             return false
         }
 
-        let motAvant = tampon.mot
         let motEnCours = tampon.recevoir(touche, a: ProcessInfo.processInfo.systemUptime)
-
         guard motEnCours else {
             oublierLeMotSiNecessaire()
             return false
         }
 
-        if touche == .effacement || touche == .autre {
-            rafraichirBientot()
-            return false
-        }
-
-        if motAvant.isEmpty {
-            verifierLeChamp()
-        } else {
-            rafraichirBientot()
-        }
+        // Toute touche qui laisse un mot en cours passe par la même lecture du champ :
+        // le mot proposé inclut les lettres déjà présentes avant le curseur.
+        rafraichirBientot()
         return false
     }
 
@@ -142,33 +135,42 @@ final class BarreDeFrappeControleur {
             roleDuChamp: nil)
     }
 
-    /// Au premier caractère d'un mot, on demande à l'accessibilité si le champ est
-    /// bien un champ de texte. Une fois par mot et non par frappe : les appels AX
-    /// peuvent coûter cher dans un navigateur, et le champ ne change pas au milieu
-    /// d'un mot sans un clic ou une activation, tous deux déjà surveillés.
-    private func verifierLeChamp() {
+    /// Lit le champ (rôle et mot avant le curseur) puis décide du mot de travail.
+    /// Une lecture par frappe, mais décalée et sur une file de fond : le callback du
+    /// tap ne l'attend jamais. C'est ce qui fait compter les lettres déjà présentes
+    /// dans le champ, par exemple le « m » restant d'un mot qu'on corrige.
+    private func demanderLEtatDuChamp() {
+        let buffer = tampon.mot
+        guard !buffer.isEmpty else {
+            panneau.masquer()
+            return
+        }
         generationDuMot += 1
         let jeton = generationDuMot
         let app = NSWorkspace.shared.frontmostApplication
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let role = ChampDeTexte.roleDuChampFocalise()
+            let etat = ChampDeTexte.etatDuChampFocalise()
             DispatchQueue.main.async {
                 guard let self, self.generationDuMot == jeton else { return }
-                self.roleDuChamp = role
-                let autorisee = barreDeFrappeAutorisee(
+                self.autorisee = barreDeFrappeAutorisee(
                     modeActif: self.reglages.barreDeFrappeActive,
                     modePartage: self.reglages.modePartageEcran,
                     estNotreApp: app?.bundleIdentifier == Bundle.main.bundleIdentifier,
                     identifiantApp: app?.bundleIdentifier,
                     appsExclues: Set(self.reglages.appsExclues),
                     saisieSecurisee: IsSecureEventInputEnabled(),
-                    roleDuChamp: role)
-                self.autorisee = autorisee
-                if autorisee, !self.tampon.mot.isEmpty {
-                    self.rafraichir()
-                } else {
+                    roleDuChamp: etat.role)
+                guard self.autorisee else {
                     self.panneau.masquer()
+                    return
                 }
+                let mot = motDeTravail(buffer: buffer, champ: etat.fragment)
+                guard !mot.isEmpty else {
+                    self.panneau.masquer()
+                    return
+                }
+                self.motAffiche = mot
+                self.rafraichirLePanneau(mot: mot)
             }
         }
     }
@@ -184,22 +186,21 @@ final class BarreDeFrappeControleur {
         let travail = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.travailEnAttente = nil
-            self.rafraichir()
+            self.demanderLEtatDuChamp()
         }
         travailEnAttente = travail
         DispatchQueue.main.asyncAfter(deadline: .now() + delai, execute: travail)
     }
 
-    private func rafraichir() {
+    private func rafraichirLePanneau(mot: String) {
         guard autorisee,
               reglages.barreDeFrappeActive,
               !reglages.modePartageEcran,
               reglages.suggestionsDictionnaire || reglages.suggestionsHistorique,
-              !tampon.mot.isEmpty else {
+              !mot.isEmpty else {
             panneau.masquer()
             return
         }
-        let mot = tampon.mot
         let dictionnaire = journal.essayer("barre", "lecture du dictionnaire") {
             try store.dictionnaireTout()
         } ?? []
@@ -212,9 +213,6 @@ final class BarreDeFrappeControleur {
             historique: candidats,
             proposerDictionnaire: reglages.suggestionsDictionnaire,
             proposerHistorique: reglages.suggestionsHistorique)
-        // Une frappe a pu tomber pendant la lecture : la requête ne doit pas reposer
-        // une barre sur un mot périmé.
-        guard mot == tampon.mot else { return }
         suggestions = trouvees
         panneau.afficher(mot: mot, suggestions: trouvees)
         programmerLeMasquage()
@@ -230,7 +228,7 @@ final class BarreDeFrappeControleur {
     // MARK: - Insertion
 
     private func accepter(_ suggestion: SuggestionFrappe) {
-        let mot = tampon.mot
+        let mot = motAffiche
         guard !mot.isEmpty else { return }
         let jeton = generationDuMot
         panneau.masquer()
@@ -240,16 +238,17 @@ final class BarreDeFrappeControleur {
             DispatchQueue.main.async {
                 guard let self, self.generationDuMot == jeton else { return }
                 // La règle de remplacement vit dans `ReglesBarre.swift`, pure et
-                // testée : correspondance exacte, ou repli sur le tampon quand
+                // testée : correspondance exacte, ou repli sur le mot suivi quand
                 // l'accessibilité publie autre chose (terminal, plage en retard).
                 guard let longueur = longueurARemplacer(champ: reel, tampon: mot) else { return }
                 if let reel, !reel.isEmpty, cleDeRecherche(reel) != cleDeRecherche(mot) {
-                    journal.alerte("barre", "champ différent du tampon dans "
+                    journal.alerte("barre", "champ différent du mot suivi dans "
                         + "\(Paster.appDeDevant()) (champ \(reel.count) caractères, "
-                        + "tampon \(mot.count)), repli sur le tampon")
+                        + "mot \(mot.count)), repli sur le mot suivi")
                 }
                 self.tampon.reinitialiser()
                 self.generationDuMot += 1
+                self.motAffiche = ""
                 self.suggestions = []
                 self.travailEnAttente?.cancel()
                 self.masquage?.invalidate()
@@ -273,8 +272,8 @@ final class BarreDeFrappeControleur {
         travailEnAttente?.cancel()
         travailEnAttente = nil
         suggestions = []
+        motAffiche = ""
         autorisee = false
-        roleDuChamp = nil
         masquage?.invalidate()
         masquage = nil
         panneau.masquer()

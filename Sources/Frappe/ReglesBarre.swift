@@ -100,3 +100,29 @@ func longueurARemplacer(champ: String?, tampon: String) -> Int? {
     if cleDuChamp == cleDuTampon { return champ.count }
     return tampon.count
 }
+
+/// Le mot à proposer et à remplacer : le mot réel avant le curseur quand
+/// l'accessibilité le donne et qu'il se termine par ce qui vient d'être tapé, sinon
+/// le tampon.
+///
+/// C'est ce qui permet de REPRENDRE un mot existant. Dans « je m'appelle », on efface
+/// jusqu'au « m », on tape « e » : le tampon ne connaît que « e », mais le champ
+/// contient « me ». Le mot de travail est « me », comme si le « m » venait d'être tapé.
+///
+/// Le plafond et le refus des retours à la ligne écartent le faux ami des terminaux,
+/// dont l'AX peut exposer tout l'écran : un fragment de plusieurs lignes ou très long
+/// n'est pas un mot en cours, et le tampon reprend la main.
+func motDeTravail(buffer: String, champ: String?, plafond: Int = 64) -> String {
+    guard let champ, !champ.isEmpty, champ.count <= plafond,
+          !champ.contains(where: \.isNewline) else { return buffer }
+    // Un terminal expose parfois le prompt collé à la saisie (« >me », « ❯me »).
+    // Ce n'est pas un mot en cours : on repart du tampon, qui ne contient que le
+    // texte réellement tapé.
+    guard let premier = champ.first, premier.isLetter || premier.isNumber else {
+        return buffer
+    }
+    let cleDuChamp = cleDeRecherche(champ)
+    let cleDuBuffer = cleDeRecherche(buffer)
+    guard !cleDuBuffer.isEmpty, cleDuChamp.hasSuffix(cleDuBuffer) else { return buffer }
+    return champ
+}
