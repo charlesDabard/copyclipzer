@@ -22,6 +22,10 @@ final class RechercheModel: ObservableObject {
     @Published var majPrete = false
     /// Le mode de mise à jour, index de `MiseAJour.Mode` : automatique, demander, désactivé.
     @Published var modeMaj = 0
+    /// Vrai quand la liste sert la frappe : pas de pied de réglages, pas de boutons de
+    /// gestion sur les lignes, et sûrement pas de focus. Le mode est posé par le panneau
+    /// de frappe avant son affichage.
+    @Published var modeFrappe = false
 
     /// Reflète l'état réel de l'ouverture au démarrage (élément d'ouverture de session),
     /// pour la bascule du menu de l'engrenage. Rafraîchi à chaque ouverture du panneau.
@@ -194,8 +198,10 @@ struct RechercheView: View {
 
             Divider().opacity(0.4)
             liste
-            Divider().opacity(0.4)
-            pied
+            if !model.modeFrappe {
+                Divider().opacity(0.4)
+                pied
+            }
         }
         .frame(width: Self.largeur, height: Self.hauteur)
         .background(.regularMaterial)
@@ -252,13 +258,13 @@ struct RechercheView: View {
                 .font(.system(size: 13))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let action = ligne.action {
+            if !model.modeFrappe, !ligne.estDictionnaire, let action = ligne.action {
                 Button { model.onAction?(ligne.id) } label: {
                     Image(systemName: iconeDeLAction(action)).font(.system(size: 12))
                 }
                 .buttonStyle(.plain).help("Exécuter l'action suggérée")
             }
-            if selectionnee {
+            if selectionnee, !model.modeFrappe, !ligne.estDictionnaire {
                 // Le livre enregistre le texte copié dans le dictionnaire personnel.
                 // Il ouvre la fenêtre avec le texte prérempli, sans le relire en base :
                 // `searchText` est déjà là, chargé par la requête du panneau.

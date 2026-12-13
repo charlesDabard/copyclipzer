@@ -67,22 +67,22 @@ Au premier lancement, vous choisissez le raccourci qui ouvre le panneau. **fn + 
 
 **Les images se retrouvent par leur texte.** Copiez la capture d'une erreur, d'une facture, d'une diapositive ou d'une conversation : Copyclipzer lit le texte qu'elle contient dès la copie, et un mot de l'image suffit à la retrouver. La reconnaissance tourne sur votre Mac avec Apple Vision, hors ligne, en français et en anglais. Les images déjà présentes dans l'historique sont traitées en arrière-plan au démarrage.
 
-**La barre de frappe transforme Copyclipzer en dictionnaire personnel.** Dès que vous tapez dans un champ de texte, une barre paraît sous la barre des menus et propose les extraits de votre dictionnaire, puis les entrées de l'historique qui commencent par le mot en cours. <kbd>Tab</kbd> insère la première suggestion, un clic insère celle que vous choisissez, et le mot tapé est remplacé sans que la barre prenne le focus : vous continuez d'écrire là où vous étiez. Le dictionnaire se remplit depuis le menu de l'icône, ou d'un clic sur le livre d'une ligne de l'historique.
+**La liste de frappe transforme Copyclipzer en dictionnaire personnel.** Dès que vous tapez dans un champ de texte, la liste du panneau fn+Maj paraît sous la barre des menus, avec le dictionnaire d'abord puis l'historique, et le mot en cours dans le champ de recherche. <kbd>Tab</kbd> insère la première ligne, un clic insère celle que vous choisissez, et le mot tapé est remplacé sans que la liste prenne le focus : vous continuez d'écrire là où vous étiez. La même liste s'ouvre au clavier avec fn+⇧, dictionnaire compris.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="screenshots/2026-12-13-barre-sombre.png">
-    <img src="screenshots/2026-12-13-barre-clair.png" alt="La barre de frappe et ses suggestions" width="640">
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/2026-12-13-liste-frappe-sombre.png">
+    <img src="screenshots/2026-12-13-liste-frappe-clair.png" alt="La liste de frappe, dictionnaire et historique" width="552">
   </picture>
 </p>
 
-Pour un partage d'écran, le **mode partage** coupe la barre d'un clic dans le menu de l'icône, qui s'assombrit pour le rappeler. Quatre interrupteurs dans ce menu et dans ⚙︎ : afficher la barre, mode partage, proposer le dictionnaire, proposer l'historique.
+Pour un partage d'écran, le **mode partage** coupe la liste d'un clic dans le menu de l'icône, qui s'assombrit pour le rappeler. Quatre interrupteurs dans ce menu et dans ⚙︎ : afficher la liste, mode partage, proposer le dictionnaire, proposer l'historique.
 
 ## Fonctionnalités
 
 - **Tout ce que vous copiez :** texte, texte riche, fichiers et images.
 - **Reconnaissance du texte des images :** captures, scans et photos de texte deviennent cherchables, hors ligne.
-- **Dictionnaire personnel :** une barre paraît pendant la frappe et insère vos textes réutilisables ou une entrée de l'historique, avec Tab ou un clic.
+- **Dictionnaire personnel :** la liste de frappe paraît pendant la saisie et insère vos textes réutilisables ou une entrée de l'historique, avec Tab ou un clic.
 - **Épinglez** l'essentiel, il reste en tête.
 - **Actions intelligentes :** ouvrir un lien, copier une couleur, écrire à une adresse e-mail.
 - **Aperçu** de l'entrée sélectionnée.

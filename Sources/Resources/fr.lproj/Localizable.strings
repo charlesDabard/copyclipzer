@@ -141,32 +141,23 @@
 "choix_raccourci.refus.un_seul" = "Ajoute un second modificateur (⌥, ⇧, ⌃ ou ⌘) : seul, il appartient aux applications.";
 "choix_raccourci.refus.accord" = "Sans touche, seul fn + ⇧ fonctionne. Ajoute une touche à tes modificateurs.";
 
-/* Barre de frappe : aucune entree ne correspond au mot en cours. */
-"barre.aucun_extrait" = "Aucun extrait pour ce mot";
-
-/* Barre de frappe : info-bulle de la premiere suggestion. */
-"barre.aide_tab" = "Tab insère cette suggestion";
-
-/* Barre de frappe : info-bulle des autres suggestions. */
-"barre.aide_clic" = "Cliquer pour insérer";
-
 /* Menu de l'icone : ouvre le dictionnaire personnel. */
 "menu.dictionnaire" = "Dictionnaire personnel…";
 
-/* Menu de l'icone : active ou coupe la barre de frappe. */
-"menu.barre_de_frappe" = "Barre de frappe";
+/* Menu de l'icone : active ou coupe la liste de frappe. */
+"menu.barre_de_frappe" = "Liste de frappe";
 
 /* Menu de l'icone : mode partage d'ecran. */
 "menu.mode_partage" = "Mode partage d'écran";
 
 /* Info-bulle de l'icone quand le mode partage est actif. */
-"icone.partage_actif" = "Copyclipzer · mode partage d'écran actif, la barre de frappe est muette";
+"icone.partage_actif" = "Copyclipzer · mode partage d'écran actif, la liste de frappe est masquée";
 
-/* Reglages : interrupteur de la barre de frappe. */
-"reglages.barre.activer" = "Afficher la barre pendant la frappe";
+/* Reglages : interrupteur de la liste de frappe. */
+"reglages.barre.activer" = "Afficher la liste pendant la frappe";
 
 /* Reglages : mode partage d'ecran. */
-"reglages.barre.partage" = "Mode partage d'écran (barre masquée)";
+"reglages.barre.partage" = "Mode partage d'écran (liste masquée)";
 
 /* Reglages : source dictionnaire. */
 "reglages.barre.dictionnaire" = "Proposer le dictionnaire";
@@ -178,7 +169,7 @@
 "dictionnaire.titre" = "Dictionnaire personnel";
 
 /* Fenetre du dictionnaire : explication. */
-"dictionnaire.explication" = "Les extraits enregistrés ici apparaissent dans la barre pendant la frappe. Le raccourci est comparé au début du mot tapé, accents et majuscules ignorés.";
+"dictionnaire.explication" = "Les extraits enregistrés ici apparaissent dans la liste pendant la frappe. Le raccourci est comparé au début du mot tapé, accents et majuscules ignorés.";
 
 /* Fenetre du dictionnaire : libelle du champ raccourci. */
 "dictionnaire.mot_cle" = "Raccourci";

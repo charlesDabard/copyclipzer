@@ -141,32 +141,23 @@
 "choix_raccourci.refus.un_seul" = "Add a second modifier (⌥, ⇧, ⌃ or ⌘): on its own it belongs to apps.";
 "choix_raccourci.refus.accord" = "Without a key, only fn + ⇧ works. Add a key to your modifiers.";
 
-/* Typing bar: nothing matches the current word. */
-"barre.aucun_extrait" = "No saved text for this word";
-
-/* Typing bar: tooltip of the first suggestion. */
-"barre.aide_tab" = "Tab inserts this suggestion";
-
-/* Typing bar: tooltip of the other suggestions. */
-"barre.aide_clic" = "Click to insert";
-
 /* Status icon menu: opens the personal dictionary. */
 "menu.dictionnaire" = "Personal dictionary…";
 
-/* Status icon menu: enables or disables the typing bar. */
-"menu.barre_de_frappe" = "Typing bar";
+/* Status icon menu: enables or disables the typing list. */
+"menu.barre_de_frappe" = "Typing list";
 
 /* Status icon menu: screen-sharing mode. */
 "menu.mode_partage" = "Screen-sharing mode";
 
 /* Status icon tooltip when screen-sharing mode is on. */
-"icone.partage_actif" = "Copyclipzer · screen-sharing mode on, the typing bar is muted";
+"icone.partage_actif" = "Copyclipzer · screen-sharing mode on, the typing list is hidden";
 
-/* Settings: typing bar switch. */
-"reglages.barre.activer" = "Show the bar while typing";
+/* Settings: typing list switch. */
+"reglages.barre.activer" = "Show the list while typing";
 
 /* Settings: screen-sharing mode. */
-"reglages.barre.partage" = "Screen-sharing mode (bar hidden)";
+"reglages.barre.partage" = "Screen-sharing mode (list hidden)";
 
 /* Settings: dictionary source. */
 "reglages.barre.dictionnaire" = "Suggest from the dictionary";
@@ -178,7 +169,7 @@
 "dictionnaire.titre" = "Personal dictionary";
 
 /* Dictionary window: explanation. */
-"dictionnaire.explication" = "Entries saved here appear in the bar while you type. The shortcut is matched against the start of the typed word, ignoring case and accents.";
+"dictionnaire.explication" = "Entries saved here appear in the list while you type. The shortcut is matched against the start of the typed word, ignoring case and accents.";
 
 /* Dictionary window: shortcut field label. */
 "dictionnaire.mot_cle" = "Shortcut";

@@ -55,6 +55,9 @@ struct LigneDeMenu: Equatable {
     /// L'action proposée quand le texte de l'entrée EST en entier une URL, une couleur
     /// hexadécimale ou une adresse e-mail. Décidée par `actionPour`, exécutée par AppKit.
     let action: ActionIntelligente?
+    /// Vrai pour une ligne du dictionnaire personnel : icône de livre, pas d'actions de
+    /// gestion (épingler, supprimer), et le clic insère son texte.
+    var estDictionnaire = false
 
     /// Ce que le menu écrit sur la ligne : le rang, puis le titre. L'icône est posée à
     /// côté par AppKit, elle n'entre pas dans le libellé.
@@ -279,5 +282,40 @@ func elementsDuMenu(entrees: [ClipItem], recherche: String) -> [LigneDeMenu] {
                            raccourci: raccourciDeRang(rang), vignette: item.thumb,
                            apercu: apercuDeLaLigne(item),
                            action: actionPour(item.searchText))
+    }
+}
+
+/// Les lignes du dictionnaire personnel, dans l'ordre où elles doivent paraître dans
+/// la liste. Le dictionnaire passe AVANT l'historique : c'est la source volontaire,
+/// et la barre comme le panneau doivent montrer la même chose.
+///
+/// La recherche est la même que celle du panneau, par sous-chaîne et accents ignorés,
+/// sur le raccourci et sur le texte. Un raccourci qui commence par la requête passe
+/// avant un raccourci qui la contient seulement, puis le raccourci le plus court, puis
+/// le plus récemment modifié.
+func lignesDictionnaire(entrees: [DictionnaireEntree], recherche: String,
+                        plafond: Int) -> [LigneDeMenu]
+{
+    let cle = cleDeRecherche(recherche)
+    let retenues = entrees.filter {
+        cle.isEmpty
+            || cleDeRecherche($0.motCle).contains(cle)
+            || cleDeRecherche($0.texte).contains(cle)
+    }
+    let ordonnees = retenues.sorted { gauche, droite in
+        let prefixeGauche = !cle.isEmpty && cleDeRecherche(gauche.motCle).hasPrefix(cle)
+        let prefixeDroite = !cle.isEmpty && cleDeRecherche(droite.motCle).hasPrefix(cle)
+        if prefixeGauche != prefixeDroite { return prefixeGauche }
+        if gauche.motCle.count != droite.motCle.count {
+            return gauche.motCle.count < droite.motCle.count
+        }
+        return gauche.modifiedAt > droite.modifiedAt
+    }
+    return ordonnees.prefix(max(0, plafond)).enumerated().map { position, entree in
+        let rang = position + 1
+        return LigneDeMenu(id: "dico:" + entree.id, rang: rang, icone: "book.closed",
+                           titre: "\(entree.motCle) · \(extraitSurUneLigne(entree.texte, plafond: 60))",
+                           epingle: false, raccourci: raccourciDeRang(rang), vignette: nil,
+                           apercu: entree.texte, action: nil, estDictionnaire: true)
     }
 }

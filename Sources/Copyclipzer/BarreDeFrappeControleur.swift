@@ -1,24 +1,32 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// L'assemblage de la barre de frappe : reçoit les touches du tap, tient le mot en
-/// cours, interroge la base, et n'affiche que ce que les règles pures autorisent.
+/// L'assemblage de la liste pendant la frappe : reçoit les touches du tap, tient le
+/// mot en cours, lit le champ par l'accessibilité, puis confie à l'assemblage le soin
+/// de remplir la même liste que le panneau fn+Maj. Le panneau de frappe ne prend
+/// jamais le focus ; Tab insère la première ligne.
 ///
 /// Glu AppKit non testée, comme le reste de l'assemblage : les décisions (tampon,
-/// suggestions, autorisations, Tab) vivent dans `Sources/Frappe/` et sont symlinkées
-/// dans la cible de test. Ici, on ne fait que les brancher.
+/// mot de travail, longueur à remplacer, autorisations, Tab) vivent dans
+/// `Sources/Frappe/` et sont symlinkées dans la cible de test.
 final class BarreDeFrappeControleur {
-    private let store: Store
     private let reglages: Reglages
     private let paster: Paster
-    private let panneau = BarreDeFrappePanel()
+    /// La liste non activante. Elle a son propre modèle : celui du panneau fn+Maj
+    /// garde son état de recherche focalisée.
+    let panneau = PanneauListeDeFrappe()
+
+    /// Remplit le modèle de la liste pour un mot. Posé par l'assemblage, qui possède
+    /// la base, le dictionnaire et la même fonction de filtrage que le panneau fn+Maj.
+    var filtrer: ((String) -> Void)?
+    /// L'entrée à insérer pour l'identifiant d'une ligne de la liste.
+    var entreeDeLaLigne: ((String) -> ClipItem?)?
 
     private var tampon = TamponDeFrappe()
     /// Le mot réellement proposé et remplacé : le mot du champ quand l'accessibilité
     /// le donne, le tampon sinon. Voir `motDeTravail`.
     private var motAffiche = ""
     private var autorisee = false
-    private var suggestions: [SuggestionFrappe] = []
 
     /// Un compteur par mot : une vérification d'accessibilité ou une insertion
     /// commencée sur un mot est abandonnée si le mot a changé entre-temps.
@@ -29,17 +37,12 @@ final class BarreDeFrappeControleur {
     private var moniteurClic: Any?
     private var observateurActivation: NSObjectProtocol?
 
-    init(store: Store, reglages: Reglages, paster: Paster) {
-        self.store = store
+    init(reglages: Reglages, paster: Paster) {
         self.reglages = reglages
         self.paster = paster
 
-        panneau.onChoisir = { [weak self] suggestion in
-            self?.accepter(suggestion)
-        }
-
         // Un clic ailleurs = un curseur déplacé. Le moniteur ne voit pas les clics
-        // dans nos propres fenêtres, donc un clic sur une suggestion ne passe pas ici.
+        // dans nos propres fenêtres, donc un clic sur une ligne ne passe pas ici.
         moniteurClic = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown,
                                                                     .rightMouseDown])
         { [weak self] _ in
@@ -64,7 +67,7 @@ final class BarreDeFrappeControleur {
 
     /// Le point d'entrée du tap, appelé sur le fil principal pour CHAQUE frappe
     /// ordinaire. Il doit rendre la main vite : il ne fait que tenir le tampon et
-    /// programmer le travail lourd. Rend `true` seulement quand la barre avale Tab.
+    /// programmer le travail lourd. Rend `true` seulement quand la liste avale Tab.
     func touche(_ touche: ToucheFrappee, evenement: CGEvent) -> Bool {
         let drapeaux = evenement.flags
         let commande = drapeaux.contains(.maskCommand)
@@ -73,12 +76,16 @@ final class BarreDeFrappeControleur {
         let majuscule = drapeaux.contains(.maskShift)
 
         if touche == .tabulation {
+            let lignes = panneau.modele.lignes
             if doitAccepterTab(touche, commande: commande, controle: controle,
                                option: option, majuscule: majuscule,
                                barreVisible: panneau.estVisible,
-                               aDesSuggestions: autorisee && !suggestions.isEmpty)
+                               aDesSuggestions: autorisee && !lignes.isEmpty)
             {
-                accepter(suggestions[0])
+                if let identifiant = lignes.first?.id,
+                   let entree = entreeDeLaLigne?(identifiant) {
+                    inserer(entree)
+                }
                 return true
             }
             oublierLeMotSiNecessaire()
@@ -113,7 +120,8 @@ final class BarreDeFrappeControleur {
         return false
     }
 
-    /// Coupe la barre et oublie le mot. Appelé quand un réglage la rend muette.
+    /// Coupe la liste et oublie le mot. Appelé quand un réglage la rend muette, ou
+    /// quand le panneau fn+Maj prend la main.
     func masquer() {
         oublierLeMot()
     }
@@ -121,8 +129,7 @@ final class BarreDeFrappeControleur {
     // MARK: - Autorisations
 
     /// Le contrôle qui ne demande pas l'accessibilité : réglages, application de
-    /// devant, saisie sécurisée. Le rôle du champ, lui, se lit à part et une fois par
-    /// mot (voir `verifierLeChamp`).
+    /// devant, saisie sécurisée. Le rôle du champ se lit à part, avec le mot.
     private func applicationAutoriseeMaintenant() -> Bool {
         let app = NSWorkspace.shared.frontmostApplication
         return barreDeFrappeAutorisee(
@@ -170,18 +177,18 @@ final class BarreDeFrappeControleur {
                     return
                 }
                 self.motAffiche = mot
-                self.rafraichirLePanneau(mot: mot)
+                self.remplirLaListe(mot: mot)
             }
         }
     }
 
-    // MARK: - Suggestions
+    // MARK: - Liste
 
     private func rafraichirBientot(delai: Double = 0.05) {
         // Un rafraîchissement déjà programmé suffit : on ne le remplace pas, sinon
         // une frappe continue (plus rapide que le délai) repousserait sans fin le
         // premier affichage. Le travail relit le mot au moment où il s'exécute, donc
-        // il ne peut pas poser une suggestion périmée.
+        // il ne peut pas poser une liste périmée.
         guard travailEnAttente == nil else { return }
         let travail = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -192,7 +199,7 @@ final class BarreDeFrappeControleur {
         DispatchQueue.main.asyncAfter(deadline: .now() + delai, execute: travail)
     }
 
-    private func rafraichirLePanneau(mot: String) {
+    private func remplirLaListe(mot: String) {
         guard autorisee,
               reglages.barreDeFrappeActive,
               !reglages.modePartageEcran,
@@ -201,20 +208,14 @@ final class BarreDeFrappeControleur {
             panneau.masquer()
             return
         }
-        let dictionnaire = journal.essayer("barre", "lecture du dictionnaire") {
-            try store.dictionnaireTout()
-        } ?? []
-        let candidats = journal.essayer("barre", "candidats de l'historique") {
-            try store.candidatsDeFrappe(pour: mot, limit: 40)
-        } ?? []
-        let trouvees = suggestionsDeFrappe(
-            mot: mot,
-            dictionnaire: dictionnaire,
-            historique: candidats,
-            proposerDictionnaire: reglages.suggestionsDictionnaire,
-            proposerHistorique: reglages.suggestionsHistorique)
-        suggestions = trouvees
-        panneau.afficher(mot: mot, suggestions: trouvees)
+        filtrer?(mot)
+        // Une liste vide ne mérite pas un grand panneau : on ne couvre pas l'écran
+        // avec « Aucun résultat ».
+        guard !panneau.modele.lignes.isEmpty else {
+            panneau.masquer()
+            return
+        }
+        panneau.afficher()
         programmerLeMasquage()
     }
 
@@ -227,9 +228,11 @@ final class BarreDeFrappeControleur {
 
     // MARK: - Insertion
 
-    private func accepter(_ suggestion: SuggestionFrappe) {
+    /// Insère l'entrée choisie à la place du mot suivi. Appelé par Tab (première
+    /// ligne) et par le clic sur une ligne, depuis l'assemblage.
+    func inserer(_ entree: ClipItem) {
         let mot = motAffiche
-        guard !mot.isEmpty else { return }
+        guard !mot.isEmpty, !entree.searchText.isEmpty else { return }
         let jeton = generationDuMot
         panneau.masquer()
 
@@ -249,11 +252,10 @@ final class BarreDeFrappeControleur {
                 self.tampon.reinitialiser()
                 self.generationDuMot += 1
                 self.motAffiche = ""
-                self.suggestions = []
                 self.travailEnAttente?.cancel()
                 self.masquage?.invalidate()
                 self.masquage = nil
-                self.paster.remplacer(par: suggestion.texte, effacer: longueur)
+                self.paster.remplacer(par: entree.searchText, effacer: longueur)
             }
         }
     }
@@ -271,7 +273,6 @@ final class BarreDeFrappeControleur {
         tampon.reinitialiser()
         travailEnAttente?.cancel()
         travailEnAttente = nil
-        suggestions = []
         motAffiche = ""
         autorisee = false
         masquage?.invalidate()

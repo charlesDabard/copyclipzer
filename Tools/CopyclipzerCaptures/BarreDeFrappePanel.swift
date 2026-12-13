@@ -1,1 +1,0 @@
-../../Sources/Overlay/BarreDeFrappePanel.swift
