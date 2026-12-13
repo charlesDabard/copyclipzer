@@ -3,7 +3,7 @@ import Foundation
 /// Migrations par `PRAGMA user_version`, la convention relevée dans Deck.
 /// Chaque version est une fonction qui ne s'applique qu'une fois, dans l'ordre.
 enum Schema {
-    static let currentVersion: Int32 = 3
+    static let currentVersion: Int32 = 5
 
     static func migrate(_ db: Database) throws {
         if db.userVersion < 1 {
@@ -18,6 +18,59 @@ enum Schema {
             try db.transaction { try v3(db) }
             db.userVersion = 3
         }
+        if db.userVersion < 4 {
+            try db.transaction { try v4(db) }
+            db.userVersion = 4
+        }
+        if db.userVersion < 5 {
+            try db.transaction { try v5(db) }
+            db.userVersion = 5
+        }
+    }
+
+    /// Le dictionnaire personnel, table séparée et non des lignes d'historique.
+    ///
+    /// Trois raisons, et chacune suffirait. Une entrée du dictionnaire survit à
+    /// `purge` et à la rétention, qui ne doivent jamais emporter un texte que
+    /// l'utilisateur a écrit exprès. Elle ne doit pas apparaître dans la liste de
+    /// l'historique ni compter dans sa taille. Et son raccourci est un champ à part,
+    /// que l'historique n'a pas.
+    static func v4(_ db: Database) throws {
+        try db.exec("""
+        CREATE TABLE dictionnaire (
+          id         TEXT PRIMARY KEY,
+          motCle     TEXT NOT NULL,
+          texte      TEXT NOT NULL,
+          createdAt  DOUBLE NOT NULL,
+          modifiedAt DOUBLE NOT NULL
+        );
+
+        CREATE INDEX dictionnaire_mot ON dictionnaire(motCle);
+        """)
+    }
+
+    /// L'index plein texte réapprend à ignorer les accents.
+    ///
+    /// Le tokenizer `trigram` de la v1 replie la casse mais PAS les accents : taper
+    /// « ecole » ne trouvait pas « École », ni dans le panneau ni dans la barre de
+    /// frappe. Le corriger au moment de la requête aurait demandé de replier chaque
+    /// titre en Swift, donc de lire tout l'historique à chaque frappe. Une seule
+    /// migration, un seul reconstruit, et les deux surfaces en héritent.
+    ///
+    /// `remove_diacritics 1` est une option du tokenizer trigramme, vérifiée sur la
+    /// SQLite système avant d'être posée ici. Le `rebuild` réindexe l'historique déjà
+    /// présent ; sans lui, la nouvelle table resterait vide et la recherche ne
+    /// trouverait plus rien jusqu'à la prochaine copie de chaque entrée.
+    static func v5(_ db: Database) throws {
+        try db.exec("""
+        DROP TABLE item_fts;
+        CREATE VIRTUAL TABLE item_fts USING fts5(
+          title, searchText,
+          content='item', content_rowid='rowid',
+          tokenize='trigram remove_diacritics 1'
+        );
+        INSERT INTO item_fts(item_fts) VALUES('rebuild');
+        """)
     }
 
     /// Le marqueur du passage à l'OCR, pour les entrées image.

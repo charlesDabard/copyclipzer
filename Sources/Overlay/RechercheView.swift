@@ -44,6 +44,14 @@ final class RechercheModel: ObservableObject {
     @Published var appsExcluables: [AppExcluable] = []
     @Published var appsExclues: Set<String> = []
 
+    /// L'état des quatre interrupteurs de la barre de frappe, reflété dans le menu de
+    /// l'engrenage. Les valeurs vivent dans `Reglages` ; ces copies ne servent qu'à
+    /// dessiner les coches.
+    @Published var barreActive = true
+    @Published var modePartage = false
+    @Published var sourceDictionnaire = true
+    @Published var sourceHistorique = true
+
     var onChoisirTaille: ((Int) -> Void)?
     var onChoisirRetention: ((Int) -> Void)?
     var onChoisirRaccourci: ((Int) -> Void)?
@@ -51,6 +59,14 @@ final class RechercheModel: ObservableObject {
     var onChoisirModeMaj: ((Int) -> Void)?
     var onVerifierMaj: (() -> Void)?
     var onBasculerApp: ((String) -> Void)?
+
+    var onBasculerBarre: (() -> Void)?
+    var onBasculerModePartage: (() -> Void)?
+    var onBasculerSourceDictionnaire: (() -> Void)?
+    var onBasculerSourceHistorique: (() -> Void)?
+    var onOuvrirDictionnaire: (() -> Void)?
+    /// L'identifiant d'une ligne de l'historique à enregistrer dans le dictionnaire.
+    var onAjouterAuDictionnaire: ((String) -> Void)?
 
     var onRequete: ((String) -> Void)?
     /// L'entrée validée, et si le collage doit se faire en TEXTE BRUT. Le second
@@ -243,6 +259,13 @@ struct RechercheView: View {
                 .buttonStyle(.plain).help("Exécuter l'action suggérée")
             }
             if selectionnee {
+                // Le livre enregistre le texte copié dans le dictionnaire personnel.
+                // Il ouvre la fenêtre avec le texte prérempli, sans le relire en base :
+                // `searchText` est déjà là, chargé par la requête du panneau.
+                Button { model.onAjouterAuDictionnaire?(ligne.id) } label: {
+                    Image(systemName: "book.closed").font(.system(size: 12))
+                }
+                .buttonStyle(.plain).help(l10n("dictionnaire.ajouter_au_dictionnaire"))
                 Button { model.onEpingler?(ligne.id) } label: {
                     Image(systemName: ligne.epingle ? "pin.fill" : "pin").font(.system(size: 12))
                 }
@@ -331,6 +354,25 @@ struct RechercheView: View {
                         ))
                     }
                 }
+
+                Divider()
+                Toggle(l10n("reglages.barre.activer"), isOn: Binding(
+                    get: { model.barreActive },
+                    set: { _ in model.onBasculerBarre?() }
+                ))
+                Toggle(l10n("reglages.barre.partage"), isOn: Binding(
+                    get: { model.modePartage },
+                    set: { _ in model.onBasculerModePartage?() }
+                ))
+                Toggle(l10n("reglages.barre.dictionnaire"), isOn: Binding(
+                    get: { model.sourceDictionnaire },
+                    set: { _ in model.onBasculerSourceDictionnaire?() }
+                ))
+                Toggle(l10n("reglages.barre.historique"), isOn: Binding(
+                    get: { model.sourceHistorique },
+                    set: { _ in model.onBasculerSourceHistorique?() }
+                ))
+                Button(l10n("menu.dictionnaire")) { model.onOuvrirDictionnaire?() }
 
                 Picker(l10n("reglages.section.raccourci"), selection: Binding(
                     get: { model.raccourciActif },

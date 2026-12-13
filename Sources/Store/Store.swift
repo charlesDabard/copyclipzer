@@ -308,6 +308,86 @@ final class Store {
         }
     }
 
+    /// Les candidats de l'historique pour la barre de frappe.
+    ///
+    /// La barre a besoin de PRÉFIXES, pas de la recherche plein texte du panneau : on
+    /// interroge donc d'abord `LIKE 'mot%'`, qui lit la colonne telle quelle, puis on
+    /// complète avec FTS pour retrouver les accents (« ecole » trouve « école ») sans
+    /// imposer le trigramme aux mots d'une ou deux lettres.
+    func candidatsDeFrappe(pour prefixe: String, limit: Int) throws -> [ClipItem] {
+        let p = prefixe.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty, limit > 0 else { return [] }
+        let motif = p.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_") + "%"
+        var resultats = try db.query("""
+        SELECT * FROM item
+        WHERE title LIKE ? ESCAPE '\\' OR searchText LIKE ? ESCAPE '\\'
+        ORDER BY createdAt DESC LIMIT ?
+        """, [.text(motif), .text(motif), .int(Int64(limit))]).compactMap(Store.decode)
+        if p.count >= 3 {
+            let pleinTexte = try search(p, limit: limit)
+            var vus = Set(resultats.map(\.id))
+            for entree in pleinTexte where vus.insert(entree.id).inserted {
+                resultats.append(entree)
+            }
+        }
+        return resultats
+    }
+
+    // MARK: - Dictionnaire personnel
+
+    /// Toutes les entrées, triées par raccourci. Le dictionnaire est une liste courte
+    /// que l'utilisateur tient à la main : la lire en entier à chaque frappe coûte
+    /// moins qu'une requête par préfixe, et permet le filtrage accents ignorés en Swift.
+    func dictionnaireTout() throws -> [DictionnaireEntree] {
+        try db.query("""
+        SELECT id, motCle, texte, createdAt, modifiedAt FROM dictionnaire
+        ORDER BY motCle COLLATE NOCASE ASC
+        """).compactMap(Store.decodeDictionnaire)
+    }
+
+    /// Crée ou met à jour une entrée. `createdAt` n'est jamais réécrit sur une mise à
+    /// jour : la date de création garde son sens, seule `modifiedAt` bouge.
+    func enregistrerDictionnaire(_ entree: DictionnaireEntree) throws {
+        try db.run("""
+        INSERT INTO dictionnaire (id, motCle, texte, createdAt, modifiedAt)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          motCle = excluded.motCle,
+          texte = excluded.texte,
+          modifiedAt = excluded.modifiedAt
+        """, [.text(entree.id), .text(entree.motCle), .text(entree.texte),
+              .double(entree.createdAt), .double(entree.modifiedAt)])
+    }
+
+    func supprimerDictionnaire(_ id: String) throws {
+        try db.run("DELETE FROM dictionnaire WHERE id = ?", [.text(id)])
+    }
+
+    func compterDictionnaire() throws -> Int {
+        guard case let .int(n)? = try db.query("SELECT count(*) AS n FROM dictionnaire").first?["n"]
+        else { return 0 }
+        return Int(n)
+    }
+
+    static func decodeDictionnaire(_ row: [String: SQLValue]) -> DictionnaireEntree? {
+        func s(_ k: String) -> String? {
+            if case let .text(v)? = row[k] {
+                return v
+            }; return nil
+        }
+        func d(_ k: String) -> Double {
+            if case let .double(v)? = row[k] {
+                return v
+            }; return 0
+        }
+        guard let id = s("id"), let motCle = s("motCle"), let texte = s("texte")
+        else { return nil }
+        return DictionnaireEntree(id: id, motCle: motCle, texte: texte,
+                                  createdAt: d("createdAt"), modifiedAt: d("modifiedAt"))
+    }
+
     static func decode(_ row: [String: SQLValue]) -> ClipItem? {
         func s(_ k: String) -> String? {
             if case let .text(v)? = row[k] {
