@@ -120,3 +120,22 @@ Préalable : avoir copié une dizaine de textes différents, dont un texte de pl
 8. **Le menu s'ouvre vite, même plein.** Après plusieurs jours d'usage, avec quelques centaines d'entrées. Attendu : l'ouverture reste instantanée. Le menu n'affiche que `title`, déjà en base : aucune charge utile n'est lue à l'ouverture, seulement au clic et pour la seule entrée cliquée. Une ouverture qui rame veut dire qu'une lecture de `payload` s'est glissée dans la boucle de construction.
 9. **Cmd et un chiffre choisissent une ligne.** Menu ouvert, faire Cmd-3. Attendu : la troisième entrée est copiée. Le modificateur Commande est délibéré : un « 3 » nu serait avalé par le menu au lieu de s'écrire dans le champ de recherche.
 10. **Un historique vide le dit.** Sur une base neuve (`~/Library/Application Support/Copyclipzer/history.sqlite` supprimé, application relancée), ouvrir le menu. Attendu : une ligne grisée « Aucune entrée », le champ de recherche, le séparateur et « Quitter ». Jamais un menu qui ne contient que « Quitter » sans explication.
+
+### 11. La barre de frappe et le dictionnaire personnel
+
+Ce point couvre ce qu'aucun test ne peut voir : la frappe réelle, l'insertion dans un vrai champ, et le fait que la barre ne vole pas le focus. Les décisions (tampon, suggestions, autorisations, Tab) sont mesurées dans `Sources/Frappe/` et dans `Tests/CopyclipzerTests/main.swift`.
+
+Préalable : l'autorisation Accessibilité est accordée. Ouvrir le menu de l'icône (clic droit), puis **Dictionnaire personnel…**, et créer un extrait : raccourci `adresse`, texte `12 rue des Lilas, 75000 Paris`. Enregistrer.
+
+1. **La barre paraît pendant la frappe.** Dans TextEdit, nouveau document, taper `adr`. Attendu : une barre paraît sous la barre des menus, affiche `adr` puis la suggestion `adresse`. Aucune fenêtre de Copyclipzer ne prend le focus : le curseur clignote toujours dans TextEdit.
+2. **Tab insère la première suggestion.** Toujours dans le document, presser Tab. Attendu : la barre disparaît et `adr` est remplacé par `12 rue des Lilas, 75000 Paris`. Tab n'a pas changé de champ.
+3. **Le clic insère sans voler le focus.** Recommencer avec un nouveau mot, puis cliquer sur la suggestion du dictionnaire. Attendu : même résultat, TextEdit reste l'application de devant, son titre de fenêtre reste actif. Un premier clic qui ne fait rien est le symptôme d'un panneau qui n'accepte pas le premier clic.
+4. **L'historique complète.** Taper les premières lettres d'un texte copié récemment, par exemple `Est-c`. Attendu : la suggestion vient avec l'icône d'horloge, et Tab insère le texte complet.
+5. **Aucun résultat le dit.** Taper un mot qui ne correspond à rien. Attendu : la barre affiche « Aucun extrait pour ce mot » ; Tab n'est pas avalé et change de champ normalement.
+6. **Le mode partage coupe la barre.** Menu de l'icône, cocher **Mode partage d'écran**. Attendu : la barre disparaît immédiatement, l'icône de la barre des menus s'assombrit, et plus aucune frappe ne fait paraître la barre. Décocher : la barre revient.
+7. **Le dictionnaire se gère.** Ajouter, modifier, supprimer un extrait dans la fenêtre. Attendu : chaque opération se reflète dans la liste et dans les suggestions, et une suppression du dictionnaire ne touche pas l'historique.
+8. **Un champ de mot de passe est muet.** Cliquer dans un champ de mot de passe, taper. Attendu : aucune barre. La saisie sécurisée coupe le tap, et le rôle `AXSecureTextField` est refusé même si le tap répond.
+9. **Le bouton livre.** Ouvrir le panneau, sélectionner une ligne, cliquer sur le livre. Attendu : la fenêtre du dictionnaire s'ouvre avec le texte de la ligne prérempli et un raccourci proposé.
+10. **Les frappes synthétiques ne déclenchent rien.** Lancer `osascript -e 'tell application "TextEdit" to activate' -e 'tell application "System Events" to keystroke "adr"'`. Attendu : aucune barre. C'est la garantie que la barre suit le clavier matériel et pas les outils qui postent des événements, et c'est aussi son sabotage : une version qui accepterait les synthétiques ferait paraître la barre ici.
+11. **L'insertion ne crée pas de doublon.** Après une insertion, ouvrir le panneau. Attendu : le texte inséré n'apparaît pas comme une nouvelle copie. Notre écriture du presse-papiers est ignorée par `capture.ignorerJusqua`.
+12. **Les accents se cherchent sans accent.** Taper `ecole` dans le panneau. Attendu : une entrée contenant « École » remonte. C'est le `remove_diacritics 1` de la v5, et le même chemin sert la barre.

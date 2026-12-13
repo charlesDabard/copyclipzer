@@ -67,10 +67,22 @@ At first launch, you pick the shortcut that opens the panel. **fn + ⇧** is rec
 
 **Images are searchable by their text.** Copy a screenshot of an error, a receipt, a slide or a chat: Copyclipzer reads the text in it as soon as it is copied, and a word from the image is enough to find it again. Recognition runs on your Mac with Apple Vision, offline, in English and French. Images already in your history are processed in the background at launch.
 
+**The typing bar turns Copyclipzer into a personal dictionary.** As soon as you type in a text field, a bar appears below the menu bar and suggests entries from your dictionary, then history entries that start with the current word. <kbd>Tab</kbd> inserts the first suggestion, a click inserts the one you pick, and the typed word is replaced without the bar taking focus: you keep writing where you were. The dictionary opens from the menu bar icon, or from the book button on a history line.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/2026-12-13-barre-sombre.png">
+    <img src="screenshots/2026-12-13-barre-clair.png" alt="The typing bar and its suggestions" width="640">
+  </picture>
+</p>
+
+For a screen share, **screen-sharing mode** silences the bar in one click from the icon's menu, which dims as a reminder. Four switches live there and in ⚙︎: show the bar, screen-sharing mode, suggest from the dictionary, suggest from history.
+
 ## Features
 
 - **Everything you copy:** text, rich text, files and images.
 - **Text recognition in images:** screenshots, scans and photos of text become searchable, offline.
+- **Personal dictionary:** a bar appears while you type and inserts your reusable texts or a history entry, with Tab or a click.
 - **Pin** what matters, so it stays at the top.
 - **Smart actions:** open a link, copy a color, write to an email address.
 - **Preview** of the selected entry.
