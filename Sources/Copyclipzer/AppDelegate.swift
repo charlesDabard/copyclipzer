@@ -25,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var capture: CaptureService!
     private var tap: EventTap!
     private var paster: Paster!
+    /// La barre de suggestions qui paraît pendant la frappe, et la fenêtre de gestion
+    /// du dictionnaire personnel. Toutes deux retenues ici : rien d'autre ne les garde.
+    private var barreDeFrappe: BarreDeFrappeControleur!
+    private var fenetreDictionnaire: FenetreDictionnaire!
     private var overlay: OverlayPanel!
     private var statusItem: NSStatusItem!
 
@@ -154,6 +158,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // brut n'écrit que `searchText`, le hash diffère de l'original, et l'historique
         // gagne un doublon à chaque collage.
         paster = Paster(store: store, capture: capture)
+        // La barre de frappe et le dictionnaire sont créés après le colleur : la barre
+        // insère par lui, et la fenêtre écrit dans la même base que l'historique.
+        barreDeFrappe = BarreDeFrappeControleur(store: store, reglages: reglages, paster: paster)
+        fenetreDictionnaire = FenetreDictionnaire(store: store)
         overlay = OverlayPanel(model: model)
         recherchePanel = RecherchePanel(model: rechercheModel)
         // Les réglages vivent dans le menu de l'engrenage du panneau, plus dans une fenêtre.
@@ -340,7 +348,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Le raccourci vivant, relu comme l'état : changer le réglage prend effet sans
             // relancer le tap. nil quand aucune combinaison n'agit : fn+Maj choisi, choix
             // pas encore fait, ou fenêtre de choix ouverte.
-            raccourciGlobal: { [weak self] in self?.raccourciEnVigueurMaintenant?.combinaison }
+            raccourciGlobal: { [weak self] in self?.raccourciEnVigueurMaintenant?.combinaison },
+            // La barre de frappe, nourrie de chaque frappe ordinaire. Elle rend vrai
+            // quand elle avale Tab, c'est-à-dire quand elle propose une suggestion.
+            onFrappe: { [weak self] touche, evenement in
+                self?.barreDeFrappe.touche(touche, evenement: evenement) ?? false
+            }
         )
         // `EventTap.start()` échoue si l'accessibilité n'est pas accordée : le geste Cmd ne
         // marche alors pas, mais le reste de l'application (capture, panneau) tourne.
@@ -576,6 +589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Clic gauche ET clic droit passent par la même action : le gauche ouvre le
         // panneau de recherche, le droit (ou Ctrl-clic) ouvre un petit menu de secours.
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        mettreAJourLIndicateurDuModePartage()
     }
 
     @objc private func iconeCliquee() {
@@ -598,6 +612,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         demarrage.target = self
         demarrage.state = LoginItem.actif ? .on : .off
         menu.addItem(demarrage)
+
+        // La barre de frappe et le dictionnaire, à portée de clic. Le mode partage
+        // d'écran est ici parce que c'est le geste qu'on fait juste avant de partager.
+        let dictionnaire = NSMenuItem(title: l10n("menu.dictionnaire"),
+                                      action: #selector(ouvrirLeDictionnaire), keyEquivalent: "")
+        dictionnaire.target = self
+        menu.addItem(dictionnaire)
+        let barre = NSMenuItem(title: l10n("menu.barre_de_frappe"),
+                               action: #selector(basculerLaBarreDeFrappe), keyEquivalent: "")
+        barre.target = self
+        barre.state = reglages.barreDeFrappeActive ? .on : .off
+        menu.addItem(barre)
+        let partage = NSMenuItem(title: l10n("menu.mode_partage"),
+                                 action: #selector(basculerLeModePartage), keyEquivalent: "")
+        partage.target = self
+        partage.state = reglages.modePartageEcran ? .on : .off
+        menu.addItem(partage)
+
         menu.addItem(.separator())
         // Le journal, à portée de clic : c'est lui qu'on ouvre quand « Cmd ne marche plus ».
         let afficherJournal = NSMenuItem(title: l10n("menu.afficher_journal"),
@@ -622,6 +654,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// s'affichera.
     @objc private func basculerOuvertureAuDemarrage() {
         LoginItem.basculer()
+    }
+
+    @objc private func basculerLaBarreDeFrappe() {
+        reglages.barreDeFrappeActive.toggle()
+        rechercheModel.barreActive = reglages.barreDeFrappeActive
+        if !reglages.barreDeFrappeActive {
+            barreDeFrappe.masquer()
+        }
+        journal.info("barre", "barre de frappe \(reglages.barreDeFrappeActive ? "activée" : "coupée")")
+    }
+
+    @objc private func basculerLeModePartage() {
+        reglages.modePartageEcran.toggle()
+        rechercheModel.modePartage = reglages.modePartageEcran
+        barreDeFrappe.masquer()
+        mettreAJourLIndicateurDuModePartage()
+        journal.info("barre", "mode partage d'écran "
+            + "\(reglages.modePartageEcran ? "actif, barre muette" : "désactivé")")
+    }
+
+    @objc private func ouvrirLeDictionnaire() {
+        recherchePanel.masquer()
+        fenetreDictionnaire.afficher()
     }
 
     /// Ouvre le journal dans l'application par défaut des `.log`, Console sur un Mac neuf,
@@ -815,6 +870,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.rechercheModel.appsExclues = Set(self.reglages.appsExclues)
         }
+
+        // Les quatre interrupteurs de la barre de frappe. Deux modes (normal et partage
+        // d'écran) et deux sources (dictionnaire et historique), tous réversibles.
+        rechercheModel.onBasculerBarre = { [weak self] in
+            guard let self else { return }
+            self.reglages.barreDeFrappeActive.toggle()
+            self.rechercheModel.barreActive = self.reglages.barreDeFrappeActive
+            if !self.reglages.barreDeFrappeActive {
+                self.barreDeFrappe.masquer()
+            }
+            journal.info("barre", "barre de frappe \(self.reglages.barreDeFrappeActive ? "activée" : "coupée")")
+        }
+        rechercheModel.onBasculerModePartage = { [weak self] in
+            guard let self else { return }
+            self.reglages.modePartageEcran.toggle()
+            self.rechercheModel.modePartage = self.reglages.modePartageEcran
+            self.barreDeFrappe.masquer()
+            self.mettreAJourLIndicateurDuModePartage()
+            journal.info("barre", "mode partage d'écran "
+                + "\(self.reglages.modePartageEcran ? "actif, barre muette" : "désactivé")")
+        }
+        rechercheModel.onBasculerSourceDictionnaire = { [weak self] in
+            guard let self else { return }
+            self.reglages.suggestionsDictionnaire.toggle()
+            self.rechercheModel.sourceDictionnaire = self.reglages.suggestionsDictionnaire
+        }
+        rechercheModel.onBasculerSourceHistorique = { [weak self] in
+            guard let self else { return }
+            self.reglages.suggestionsHistorique.toggle()
+            self.rechercheModel.sourceHistorique = self.reglages.suggestionsHistorique
+        }
+        rechercheModel.onOuvrirDictionnaire = { [weak self] in
+            guard let self else { return }
+            self.recherchePanel.masquer()
+            self.fenetreDictionnaire.afficher()
+        }
+        // Le bouton livre d'une ligne : le texte copié part dans l'éditeur du
+        // dictionnaire, le raccourci proposé dans son champ. Rien n'est relu en base,
+        // `searchText` est déjà en mémoire pour chaque ligne affichée.
+        rechercheModel.onAjouterAuDictionnaire = { [weak self] identifiant in
+            guard let self, let entree = self.entreesDuPanneau[identifiant] else { return }
+            self.recherchePanel.masquer()
+            self.fenetreDictionnaire.afficher(prefill: entree.searchText)
+        }
     }
 
     /// Reflète l'état réel des préférences dans le modèle, à chaque ouverture du panneau :
@@ -828,6 +927,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rechercheModel.raccourciActif = reglages.raccourci.flatMap { options.firstIndex(of: $0) } ?? -1
         rechercheModel.appsExclues = Set(reglages.appsExclues)
         rechercheModel.modeMaj = miseAJour?.mode.rawValue ?? 0
+        rechercheModel.barreActive = reglages.barreDeFrappeActive
+        rechercheModel.modePartage = reglages.modePartageEcran
+        rechercheModel.sourceDictionnaire = reglages.suggestionsDictionnaire
+        rechercheModel.sourceHistorique = reglages.suggestionsHistorique
 
         var vus = Set<String>()
         var apps: [AppExcluable] = []
@@ -855,6 +958,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let seuil = Date().timeIntervalSince1970 - Double(reglages.retentionJours) * 86400
             journal.essayer("store", "purge par l'âge") { try store.purgerAvant(seuil) }
         }
+        // Un réglage peut couper la barre alors qu'elle est ouverte : on la range tout
+        // de suite, sans attendre la frappe suivante. L'indicateur de partage suit.
+        if !reglages.barreDeFrappeActive || reglages.modePartageEcran {
+            barreDeFrappe?.masquer()
+        }
+        mettreAJourLIndicateurDuModePartage()
+    }
+
+    /// L'icône de la barre des menus s'assombrit en mode partage d'écran. C'est le seul
+    /// rappel visible que la barre est muette, et il évite de croire à une panne.
+    private func mettreAJourLIndicateurDuModePartage() {
+        guard let bouton = statusItem?.button else { return }
+        bouton.appearsDisabled = reglages.modePartageEcran
+        bouton.toolTip = reglages.modePartageEcran
+            ? l10n("icone.partage_actif")
+            : "Copyclipzer"
     }
 
     /// Branche les deux gestes souris de l'overlay du geste Cmd sur la machine.

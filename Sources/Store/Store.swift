@@ -31,15 +31,16 @@ final class Store {
             try db.run("""
                        INSERT INTO item (id, createdAt, modifiedAt, deviceID, kind, title,
                                          searchText, contentHash, byteSize, sourceBundleID,
-                                         pinned, isRemote, thumb)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                         pinned, isRemote, thumb, searchNormalise)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        """,
                        [.text(item.id), .double(item.createdAt), .double(item.modifiedAt),
                         .text(item.deviceID), .text(item.kind.rawValue), .text(item.title),
                         .text(item.searchText), .text(item.contentHash), .int(Int64(item.byteSize)),
                         item.sourceBundleID.map { SQLValue.text($0) } ?? .null,
                         .int(item.pinned ? 1 : 0), .int(item.isRemote ? 1 : 0),
-                        item.thumb.map { SQLValue.blob($0) } ?? .null])
+                        item.thumb.map { SQLValue.blob($0) } ?? .null,
+                        .text(cleDeFrappe(item.title + " " + item.searchText))])
             var blob: SQLValue = .null
             var chemin: SQLValue = .null
             if let payload {
@@ -193,8 +194,8 @@ final class Store {
     /// table virtuelle. `ocrFait` passe à 1 même quand `texte` est vide, précisément
     /// pour que le rattrapage ne revienne pas sur une image où l'OCR n'a rien trouvé.
     func definirTexteRecherche(_ id: String, _ texte: String) throws {
-        try db.run("UPDATE item SET searchText = ?, ocrFait = 1 WHERE id = ?",
-                   [.text(texte), .text(id)])
+        try db.run("UPDATE item SET searchText = ?, searchNormalise = ?, ocrFait = 1 WHERE id = ?",
+                   [.text(texte), .text(cleDeFrappe(texte)), .text(id)])
     }
 
     /// Les entrées image qui ne sont pas encore passées à l'OCR.
@@ -306,6 +307,78 @@ final class Store {
                 }
             }
         }
+    }
+
+    /// Les candidats de l'historique pour la barre de frappe.
+    ///
+    /// La barre cherche des PRÉFIXES, casse et accents ignorés. La colonne
+    /// `searchNormalise`, remplie à l'insertion et à l'OCR, porte cette forme : la
+    /// requête est donc un simple `LIKE 'préfixe%'`, sans FTS et sans replier chaque
+    /// titre en Swift à chaque frappe.
+    func candidatsDeFrappe(pour prefixe: String, limit: Int) throws -> [ClipItem] {
+        let p = cleDeFrappe(prefixe.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !p.isEmpty, limit > 0 else { return [] }
+        let motif = p.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_") + "%"
+        return try db.query("""
+        SELECT * FROM item
+        WHERE searchNormalise LIKE ? ESCAPE '\\'
+        ORDER BY createdAt DESC LIMIT ?
+        """, [.text(motif), .int(Int64(limit))]).compactMap(Store.decode)
+    }
+
+    // MARK: - Dictionnaire personnel
+
+    /// Toutes les entrées, triées par raccourci. Le dictionnaire est une liste courte
+    /// que l'utilisateur tient à la main : la lire en entier à chaque frappe coûte
+    /// moins qu'une requête par préfixe, et permet le filtrage accents ignorés en Swift.
+    func dictionnaireTout() throws -> [DictionnaireEntree] {
+        try db.query("""
+        SELECT id, motCle, texte, createdAt, modifiedAt FROM dictionnaire
+        ORDER BY motCle COLLATE NOCASE ASC
+        """).compactMap(Store.decodeDictionnaire)
+    }
+
+    /// Crée ou met à jour une entrée. `createdAt` n'est jamais réécrit sur une mise à
+    /// jour : la date de création garde son sens, seule `modifiedAt` bouge.
+    func enregistrerDictionnaire(_ entree: DictionnaireEntree) throws {
+        try db.run("""
+        INSERT INTO dictionnaire (id, motCle, texte, createdAt, modifiedAt)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          motCle = excluded.motCle,
+          texte = excluded.texte,
+          modifiedAt = excluded.modifiedAt
+        """, [.text(entree.id), .text(entree.motCle), .text(entree.texte),
+              .double(entree.createdAt), .double(entree.modifiedAt)])
+    }
+
+    func supprimerDictionnaire(_ id: String) throws {
+        try db.run("DELETE FROM dictionnaire WHERE id = ?", [.text(id)])
+    }
+
+    func compterDictionnaire() throws -> Int {
+        guard case let .int(n)? = try db.query("SELECT count(*) AS n FROM dictionnaire").first?["n"]
+        else { return 0 }
+        return Int(n)
+    }
+
+    static func decodeDictionnaire(_ row: [String: SQLValue]) -> DictionnaireEntree? {
+        func s(_ k: String) -> String? {
+            if case let .text(v)? = row[k] {
+                return v
+            }; return nil
+        }
+        func d(_ k: String) -> Double {
+            if case let .double(v)? = row[k] {
+                return v
+            }; return 0
+        }
+        guard let id = s("id"), let motCle = s("motCle"), let texte = s("texte")
+        else { return nil }
+        return DictionnaireEntree(id: id, motCle: motCle, texte: texte,
+                                  createdAt: d("createdAt"), modifiedAt: d("modifiedAt"))
     }
 
     static func decode(_ row: [String: SQLValue]) -> ClipItem? {

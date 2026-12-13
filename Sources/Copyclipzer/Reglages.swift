@@ -20,6 +20,10 @@ final class Reglages: ObservableObject {
         static let raccourciControle = "raccourciControle"
         static let raccourciMode = "raccourciMode"
         static let raccourciTouche = "raccourciTouche"
+        static let barreActive = "barreDeFrappeActive"
+        static let modePartage = "modePartageEcran"
+        static let sourceDictionnaire = "barreSourceDictionnaire"
+        static let sourceHistorique = "barreSourceHistorique"
     }
 
     @Published var tailleHistorique: Int {
@@ -52,6 +56,28 @@ final class Reglages: ObservableObject {
         didSet { persisterRaccourci() }
     }
 
+    /// La barre de frappe paraît-elle pendant que l'on écrit ? Vrai par défaut : c'est
+    /// la fonction demandée, et un interrupteur explicite la coupe sans désinstaller.
+    @Published var barreDeFrappeActive: Bool {
+        didSet { defaults.set(barreDeFrappeActive, forKey: Cle.barreActive) }
+    }
+
+    /// Le mode partage d'écran. Il ne coupe pas la fonction, il la rend MUETTE : la
+    /// barre ne paraît plus, même quand on tape. C'est le geste de deux clics à faire
+    /// avant de partager son écran, et l'icône de la barre des menus s'assombrit pour
+    /// qu'on n'oublie pas de l'éteindre après.
+    @Published var modePartageEcran: Bool {
+        didSet { defaults.set(modePartageEcran, forKey: Cle.modePartage) }
+    }
+
+    @Published var suggestionsDictionnaire: Bool {
+        didSet { defaults.set(suggestionsDictionnaire, forKey: Cle.sourceDictionnaire) }
+    }
+
+    @Published var suggestionsHistorique: Bool {
+        didSet { defaults.set(suggestionsHistorique, forKey: Cle.sourceHistorique) }
+    }
+
     private init() {
         let brut = defaults.object(forKey: Cle.taille) as? Int ?? 1000
         tailleHistorique = tailleHistoriqueBornee(brut)
@@ -59,6 +85,13 @@ final class Reglages: ObservableObject {
         retentionJours = retentionJoursBornee(brutRetention)
         appsExclues = defaults.stringArray(forKey: Cle.appsExclues) ?? []
         raccourci = Reglages.lireRaccourci(defaults)
+        // `object(forKey:)` et non `bool(forKey:)` : ce dernier rend faux pour une clé
+        // ABSENTE, ce qui couperait la barre à la première installation au lieu de
+        // l'allumer. Les quatre défauts sont volontaires.
+        barreDeFrappeActive = defaults.object(forKey: Cle.barreActive) as? Bool ?? true
+        modePartageEcran = defaults.object(forKey: Cle.modePartage) as? Bool ?? false
+        suggestionsDictionnaire = defaults.object(forKey: Cle.sourceDictionnaire) as? Bool ?? true
+        suggestionsHistorique = defaults.object(forKey: Cle.sourceHistorique) as? Bool ?? true
     }
 
     private static func lireRaccourci(_ defaults: UserDefaults) -> RaccourciDOuverture? {

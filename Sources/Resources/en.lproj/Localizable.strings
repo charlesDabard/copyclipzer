@@ -140,3 +140,73 @@
 "choix_raccourci.refus.sans_cmd_ctrl" = "Use ⌘ or ⌃: without them the combination would type a character.";
 "choix_raccourci.refus.un_seul" = "Add a second modifier (⌥, ⇧, ⌃ or ⌘): on its own it belongs to apps.";
 "choix_raccourci.refus.accord" = "Without a key, only fn + ⇧ works. Add a key to your modifiers.";
+
+/* Typing bar: nothing matches the current word. */
+"barre.aucun_extrait" = "No saved text for this word";
+
+/* Typing bar: tooltip of the first suggestion. */
+"barre.aide_tab" = "Tab inserts this suggestion";
+
+/* Typing bar: tooltip of the other suggestions. */
+"barre.aide_clic" = "Click to insert";
+
+/* Status icon menu: opens the personal dictionary. */
+"menu.dictionnaire" = "Personal dictionary…";
+
+/* Status icon menu: enables or disables the typing bar. */
+"menu.barre_de_frappe" = "Typing bar";
+
+/* Status icon menu: screen-sharing mode. */
+"menu.mode_partage" = "Screen-sharing mode";
+
+/* Status icon tooltip when screen-sharing mode is on. */
+"icone.partage_actif" = "Copyclipzer · screen-sharing mode on, the typing bar is muted";
+
+/* Settings: typing bar switch. */
+"reglages.barre.activer" = "Show the bar while typing";
+
+/* Settings: screen-sharing mode. */
+"reglages.barre.partage" = "Screen-sharing mode (bar hidden)";
+
+/* Settings: dictionary source. */
+"reglages.barre.dictionnaire" = "Suggest from the dictionary";
+
+/* Settings: history source. */
+"reglages.barre.historique" = "Suggest from history";
+
+/* Dictionary window: title. */
+"dictionnaire.titre" = "Personal dictionary";
+
+/* Dictionary window: explanation. */
+"dictionnaire.explication" = "Entries saved here appear in the bar while you type. The shortcut is matched against the start of the typed word, ignoring case and accents.";
+
+/* Dictionary window: shortcut field label. */
+"dictionnaire.mot_cle" = "Shortcut";
+
+/* Dictionary window: shortcut example. */
+"dictionnaire.mot_cle.exemple" = "address, iban, signature…";
+
+/* Dictionary window: text field label. */
+"dictionnaire.texte" = "Text to insert";
+
+/* Dictionary window: new-entry button. */
+"dictionnaire.nouveau" = "New entry";
+
+/* Dictionary window: save button. */
+"dictionnaire.enregistrer" = "Save";
+
+/* Dictionary window: delete button. */
+"dictionnaire.supprimer" = "Delete";
+
+/* Dictionary window: empty fields. */
+"dictionnaire.champs_vides" = "Both a shortcut and a text are required.";
+
+/* Dictionary window: save error. */
+"dictionnaire.erreur_enregistrement" = "Saving failed. The log gives the reason.";
+
+/* Dictionary window: delete confirmation. */
+"dictionnaire.supprimer_confirmation.titre" = "Delete this entry?";
+"dictionnaire.supprimer_confirmation.info" = "The entry is removed from the dictionary. The history item it came from is untouched.";
+
+/* Panel: book button on a line. */
+"dictionnaire.ajouter_au_dictionnaire" = "Add to the dictionary";

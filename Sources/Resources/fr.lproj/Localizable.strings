@@ -140,3 +140,73 @@
 "choix_raccourci.refus.sans_cmd_ctrl" = "Il faut ⌘ ou ⌃ : sans eux, la combinaison écrirait un caractère.";
 "choix_raccourci.refus.un_seul" = "Ajoute un second modificateur (⌥, ⇧, ⌃ ou ⌘) : seul, il appartient aux applications.";
 "choix_raccourci.refus.accord" = "Sans touche, seul fn + ⇧ fonctionne. Ajoute une touche à tes modificateurs.";
+
+/* Barre de frappe : aucune entree ne correspond au mot en cours. */
+"barre.aucun_extrait" = "Aucun extrait pour ce mot";
+
+/* Barre de frappe : info-bulle de la premiere suggestion. */
+"barre.aide_tab" = "Tab insère cette suggestion";
+
+/* Barre de frappe : info-bulle des autres suggestions. */
+"barre.aide_clic" = "Cliquer pour insérer";
+
+/* Menu de l'icone : ouvre le dictionnaire personnel. */
+"menu.dictionnaire" = "Dictionnaire personnel…";
+
+/* Menu de l'icone : active ou coupe la barre de frappe. */
+"menu.barre_de_frappe" = "Barre de frappe";
+
+/* Menu de l'icone : mode partage d'ecran. */
+"menu.mode_partage" = "Mode partage d'écran";
+
+/* Info-bulle de l'icone quand le mode partage est actif. */
+"icone.partage_actif" = "Copyclipzer · mode partage d'écran actif, la barre de frappe est muette";
+
+/* Reglages : interrupteur de la barre de frappe. */
+"reglages.barre.activer" = "Afficher la barre pendant la frappe";
+
+/* Reglages : mode partage d'ecran. */
+"reglages.barre.partage" = "Mode partage d'écran (barre masquée)";
+
+/* Reglages : source dictionnaire. */
+"reglages.barre.dictionnaire" = "Proposer le dictionnaire";
+
+/* Reglages : source historique. */
+"reglages.barre.historique" = "Proposer l'historique";
+
+/* Fenetre du dictionnaire : titre. */
+"dictionnaire.titre" = "Dictionnaire personnel";
+
+/* Fenetre du dictionnaire : explication. */
+"dictionnaire.explication" = "Les extraits enregistrés ici apparaissent dans la barre pendant la frappe. Le raccourci est comparé au début du mot tapé, accents et majuscules ignorés.";
+
+/* Fenetre du dictionnaire : libelle du champ raccourci. */
+"dictionnaire.mot_cle" = "Raccourci";
+
+/* Fenetre du dictionnaire : exemple de raccourci. */
+"dictionnaire.mot_cle.exemple" = "adresse, iban, signature…";
+
+/* Fenetre du dictionnaire : libelle du texte. */
+"dictionnaire.texte" = "Texte à insérer";
+
+/* Fenetre du dictionnaire : bouton nouveau. */
+"dictionnaire.nouveau" = "Nouvel extrait";
+
+/* Fenetre du dictionnaire : bouton enregistrer. */
+"dictionnaire.enregistrer" = "Enregistrer";
+
+/* Fenetre du dictionnaire : bouton supprimer. */
+"dictionnaire.supprimer" = "Supprimer";
+
+/* Fenetre du dictionnaire : champs vides. */
+"dictionnaire.champs_vides" = "Il faut un raccourci et un texte, tous les deux.";
+
+/* Fenetre du dictionnaire : erreur d'enregistrement. */
+"dictionnaire.erreur_enregistrement" = "L'enregistrement a échoué. Le journal donne la cause.";
+
+/* Fenetre du dictionnaire : confirmation de suppression. */
+"dictionnaire.supprimer_confirmation.titre" = "Supprimer cet extrait ?";
+"dictionnaire.supprimer_confirmation.info" = "L'extrait sera retiré du dictionnaire. L'entrée de l'historique dont il vient n'est pas touchée.";
+
+/* Panneau : bouton livre d'une ligne. */
+"dictionnaire.ajouter_au_dictionnaire" = "Ajouter au dictionnaire";

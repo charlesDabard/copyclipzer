@@ -204,6 +204,34 @@ func hoteApercu(_ item: ClipItem) -> NSView {
     return hote
 }
 
+/// La barre de frappe, avec et sans correspondance. Le mot et les suggestions sont
+/// donnés à la main : la vue ne décide rien, et c'est justement ce qu'on veut vérifier
+/// à l'œil, la largeur, la troncature et la hiérarchie des deux sources.
+func hoteBarre(avecSuggestions: Bool) -> NSView {
+    let modele = BarreDeFrappeModel()
+    modele.mot = "adresse"
+    if avecSuggestions {
+        let dictionnaire = [
+            DictionnaireEntree(id: "dico", motCle: "adresse",
+                               texte: "12 rue des Lilas, 75000 Paris", createdAt: 0, modifiedAt: 0),
+        ]
+        let historique = [
+            entree(kind: .text, titre: "adresse de la mairie",
+                   texte: "adresse de la mairie", taille: 20),
+            entree(kind: .text, titre: "adresse postale ancienne",
+                   texte: "adresse postale ancienne", taille: 24),
+        ]
+        modele.suggestions = suggestionsDeFrappe(mot: modele.mot,
+                                                 dictionnaire: dictionnaire,
+                                                 historique: historique,
+                                                 proposerDictionnaire: true,
+                                                 proposerHistorique: true)
+    }
+    let hote = NSHostingView(rootView: BarreDeFrappeView(model: modele))
+    hote.frame = NSRect(origin: .zero, size: NSSize(width: 668, height: 72))
+    return hote
+}
+
 // Contrôle en clair de ce que la règle pure produit, pour ne pas déduire d'un PNG
 // de 320 pixels ce qu'une ligne de texte dit sans ambiguïté. Sans objet en mode démo.
 if !modeFocusDemo {
@@ -352,6 +380,10 @@ for (nom, apparence, fond) in apparences {
     rendre(hoteChoixRaccourci(), vers: "2026-11-08-choix-raccourci-\(nom)",
            apparence: apparence, fond: fond)
     rendre(hoteOverlay(), vers: "2026-09-01-overlay-\(nom)", apparence: apparence, fond: fond)
+    rendre(hoteBarre(avecSuggestions: true), vers: "2026-12-13-barre-\(nom)",
+           apparence: apparence, fond: fond)
+    rendre(hoteBarre(avecSuggestions: false), vers: "2026-12-13-barre-vide-\(nom)",
+           apparence: apparence, fond: fond)
     rendre(hoteApercu(entrees[1]), vers: "2026-09-01-apercu-image-\(nom)",
            apparence: apparence, fond: fond)
     rendre(hoteApercu(entrees[2]), vers: "2026-09-01-apercu-texte-\(nom)",

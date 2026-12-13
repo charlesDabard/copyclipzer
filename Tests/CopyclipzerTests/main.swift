@@ -128,7 +128,7 @@ do {
     echec("SQL sans erreur", "\(error)")
 }
 
-section("Schéma", attendu: 9)
+section("Schéma", attendu: 11)
 do {
     let db = try Database(path: ":memory:")
     try Schema.migrate(db)
@@ -136,8 +136,8 @@ do {
           db.userVersion == Schema.currentVersion,
           "obtenu \(db.userVersion) pour \(Schema.currentVersion) attendus")
     // En clair, et pas seulement comparée à `currentVersion` : une base neuve doit
-    // sortir en 3, sinon la v3 n'a pas tourné et `ocrFait` manquerait.
-    check("une base neuve est en user_version 3", db.userVersion == 3,
+    // sortir en 6, sinon les migrations v4, v5 et v6 n'ont pas tourné.
+    check("une base neuve est en user_version 6", db.userVersion == 6,
           "obtenu \(db.userVersion)")
 
     // La v3 pose le suivi de l'OCR. On lit la FORME que SQLite rend, pas l'intention :
@@ -161,6 +161,10 @@ do {
     check("la table item existe", tables.contains("item"))
     check("la table payload existe", tables.contains("payload"))
     check("l'index plein texte existe", tables.contains("item_fts"))
+    check("la table dictionnaire existe", tables.contains("dictionnaire"))
+    check("l'historique porte la colonne de recherche repliée",
+          colonnes.contains { $0["name"] == .text("searchNormalise") },
+          "colonnes : \(colonnes.compactMap { $0["name"] })")
 
     // Sans les trois déclencheurs, l'index plein texte reste vide en silence : la
     // recherche de la tâche 5 ne rendrait rien, et aucune erreur ne l'expliquerait.
@@ -2728,7 +2732,7 @@ do {
           "le rang serait recalculé à la main, à côté de la règle testée")
 }
 
-section("tâche 22 : la vignette des entrées image", attendu: 12)
+section("tâche 22 : la vignette des entrées image", attendu: 13)
 do {
     let sandbox = makeSandbox()
     let store = try Store(path: sandbox + "/db.sqlite", blobs: BlobStore(folder: sandbox + "/blobs"))
@@ -2801,6 +2805,10 @@ do {
     // lèverait « duplicate column name ». Depuis la v3, la forme v1 n'a ni l'une ni
     // l'autre de ces deux colonnes ajoutées après coup.
     try ancienne.exec("ALTER TABLE item DROP COLUMN ocrFait")
+    // La colonne de recherche repliée est née en v5 : la laisser ferait échouer la v5
+    // au rejeu (« duplicate column name »), et la table du dictionnaire est née en v4.
+    try ancienne.exec("ALTER TABLE item DROP COLUMN searchNormalise")
+    try ancienne.exec("DROP TABLE dictionnaire")
     ancienne.userVersion = 1
     try ancienne.run("""
     INSERT INTO item (id, createdAt, modifiedAt, deviceID, kind, title, searchText,
@@ -2821,6 +2829,14 @@ do {
     check("migrer une seconde fois ne rejoue pas l'ajout de colonne",
           ancienne.userVersion == Schema.currentVersion,
           "un ALTER TABLE rejoué lèverait « duplicate column name »")
+    // La v5 ajoute la colonne de recherche repliée et remplit l'historique existant.
+    // Sans ce remplissage, une entrée d'avant la migration ne se retrouverait plus par
+    // la barre de frappe, et la panne serait silencieuse jusqu'à la première recherche.
+    let normalise = try ancienne.query("SELECT searchNormalise FROM item WHERE id = 'vieux'")
+        .first?["searchNormalise"]
+    check("la migration remplit la recherche repliée de l'historique existant",
+          normalise == .text(cleDeFrappe("avant migration avant migration")),
+          "obtenu \(String(describing: normalise))")
 
     // La vignette doit atteindre la LIGNE, sinon tout ce qui précède ne remplit qu'une
     // colonne que personne ne dessine.
@@ -4323,6 +4339,234 @@ do {
     check("fn+Maj bascule le panneau : un second accord le ferme",
           sourceDuDelegue.contains("DispatchQueue.main.async { self.recherchePanel.basculer() }"),
           "un second fn+Maj laisserait le panneau ouvert")
+}
+
+section("Frappe · tampon de mot", attendu: 21)
+do {
+    // Classification : les codes sont ceux de CGEvent, et une touche de texte porte
+    // son caractère, pas son code.
+    check("Retour (36) est un retour", classerFrappe(code: 36, caractere: "\r") == .retour)
+    check("Entrée du pavé numérique (76) est un retour",
+          classerFrappe(code: 76, caractere: "\r") == .retour)
+    check("Tab (48) est une tabulation", classerFrappe(code: 48, caractere: "\t") == .tabulation)
+    check("Effacement (51) est un effacement", classerFrappe(code: 51, caractere: nil) == .effacement)
+    check("Flèche gauche (123) est un déplacement",
+          classerFrappe(code: 123, caractere: nil) == .deplacement)
+    check("Échap (53) est un échappement", classerFrappe(code: 53, caractere: nil) == .echappement)
+    check("une lettre porte son caractère", classerFrappe(code: 0, caractere: "a") == .caractere("a"))
+    check("une espace est une espace", classerFrappe(code: 49, caractere: " ") == .espace)
+
+    var tampon = TamponDeFrappe()
+    check("une lettre ouvre un mot", tampon.recevoir(.caractere("a"), a: 0) && tampon.mot == "a")
+    _ = tampon.recevoir(.caractere("d"), a: 0.1)
+    check("les lettres s'accumulent", tampon.mot == "ad", "obtenu \(tampon.mot)")
+    _ = tampon.recevoir(.effacement, a: 0.2)
+    check("l'effacement retire la dernière lettre", tampon.mot == "a", "obtenu \(tampon.mot)")
+    check("effacer la dernière lettre ferme le mot",
+          !tampon.recevoir(.effacement, a: 0.3) && tampon.mot.isEmpty)
+
+    _ = tampon.recevoir(.caractere("x"), a: 1)
+    check("une espace ferme le mot", !tampon.recevoir(.espace, a: 1.1) && tampon.mot.isEmpty)
+    _ = tampon.recevoir(.caractere("y"), a: 1.2)
+    check("une flèche ferme le mot",
+          !tampon.recevoir(.deplacement, a: 1.3) && tampon.mot.isEmpty)
+    _ = tampon.recevoir(.caractere("z"), a: 1.4)
+    check("Échap ferme le mot", !tampon.recevoir(.echappement, a: 1.5) && tampon.mot.isEmpty)
+    _ = tampon.recevoir(.caractere("w"), a: 1.6)
+    check("Retour ferme le mot", !tampon.recevoir(.retour, a: 1.7) && tampon.mot.isEmpty)
+
+    _ = tampon.recevoir(.caractere("a"), a: 10)
+    check("une touche de fonction ne perd pas le mot",
+          tampon.recevoir(.autre, a: 10.1) && tampon.mot == "a")
+    check("l'abandon après cinq secondes vide le mot",
+          tampon.recevoir(.caractere("b"), a: 16) && tampon.mot == "b",
+          "obtenu \(tampon.mot)")
+
+    check("le dernier fragment s'arrête au blanc",
+          dernierFragmentSansBlanc("bonjour le mo") == "mo")
+    check("le fragment ignore un blanc final", dernierFragmentSansBlanc("bonjour ") == "")
+    check("la clé ignore casse et accents", cleDeFrappe("École") == "ecole")
+}
+
+section("Barre · suggestions", attendu: 16)
+do {
+    let dico = [
+        DictionnaireEntree(id: "d1", motCle: "adresse",
+                           texte: "12 rue des Lilas\n75000 Paris", createdAt: 0, modifiedAt: 10),
+        DictionnaireEntree(id: "d2", motCle: "iban",
+                           texte: "FR76 3000 4000 0300 0000 0000 123", createdAt: 0, modifiedAt: 20),
+        DictionnaireEntree(id: "d3", motCle: "école",
+                           texte: "Texte de l'école", createdAt: 0, modifiedAt: 30),
+    ]
+    let hist = [
+        ClipItem.text("adresse de la mairie", hash: "h1", device: "m", at: 100),
+        ClipItem.text("adresse postale ancienne", hash: "h2", device: "m", at: 200),
+        ClipItem.text("autre chose", hash: "h3", device: "m", at: 300),
+    ]
+
+    let parRaccourci = suggestionsDeFrappe(mot: "adr", dictionnaire: dico, historique: [],
+                                           proposerDictionnaire: true, proposerHistorique: false)
+    check("le raccourci du dictionnaire passe en premier", parRaccourci.first?.titre == "adresse",
+          "obtenu \(String(describing: parRaccourci.first?.titre))")
+    check("le texte complet est la charge utile",
+          parRaccourci.first?.texte == "12 rue des Lilas\n75000 Paris")
+
+    let parTexte = suggestionsDeFrappe(mot: "12", dictionnaire: dico, historique: [],
+                                       proposerDictionnaire: true, proposerHistorique: false)
+    check("le début du texte retrouve l'entrée sans son raccourci",
+          parTexte.first?.titre == "adresse", "obtenu \(String(describing: parTexte.first?.titre))")
+
+    let melange = suggestionsDeFrappe(mot: "adr", dictionnaire: dico, historique: hist,
+                                      proposerDictionnaire: true, proposerHistorique: true)
+    check("le dictionnaire précède l'historique", melange.first?.source == .dictionnaire)
+    check("l'historique complète après", melange.dropFirst().first?.source == .historique)
+
+    let sansDico = suggestionsDeFrappe(mot: "adr", dictionnaire: dico, historique: hist,
+                                       proposerDictionnaire: false, proposerHistorique: true)
+    check("couper le dictionnaire ne rend que l'historique",
+          !sansDico.isEmpty && sansDico.allSatisfy { $0.source == .historique })
+    let sansHist = suggestionsDeFrappe(mot: "adr", dictionnaire: dico, historique: hist,
+                                       proposerDictionnaire: true, proposerHistorique: false)
+    check("couper l'historique ne rend que le dictionnaire",
+          !sansHist.isEmpty && sansHist.allSatisfy { $0.source == .dictionnaire })
+
+    let accents = suggestionsDeFrappe(mot: "ecole", dictionnaire: dico, historique: [],
+                                      proposerDictionnaire: true, proposerHistorique: false)
+    check("la casse et les accents n'empêchent pas la correspondance",
+          accents.first?.titre == "école", "obtenu \(String(describing: accents.first?.titre))")
+
+    let auMilieu = suggestionsDeFrappe(mot: "resse", dictionnaire: dico, historique: hist,
+                                       proposerDictionnaire: true, proposerHistorique: true)
+    check("une correspondance au milieu du mot n'est pas proposée", auMilieu.isEmpty,
+          "obtenu \(auMilieu.map(\.titre))")
+
+    let doublon = ClipItem.text("12 rue des Lilas\n75000 Paris", hash: "h4", device: "m", at: 400)
+    let sansDoublon = suggestionsDeFrappe(mot: "12", dictionnaire: dico, historique: [doublon],
+                                          proposerDictionnaire: true, proposerHistorique: true)
+    check("un texte déjà dans le dictionnaire n'est pas proposé deux fois",
+          sansDoublon.count == 1, "obtenu \(sansDoublon.count)")
+
+    let image = ClipItem(id: "img", createdAt: 500, modifiedAt: 500, deviceID: "m",
+                         kind: .image, title: "", searchText: "", contentHash: "hi",
+                         byteSize: 1, sourceBundleID: nil, pinned: false, isRemote: false)
+    let avecImage = suggestionsDeFrappe(mot: "ad", dictionnaire: [], historique: [image],
+                                        proposerDictionnaire: false, proposerHistorique: true)
+    check("une image sans texte n'est pas proposée", avecImage.isEmpty)
+
+    let nombreux = (1...6).map {
+        DictionnaireEntree(id: "n\($0)", motCle: "test\($0)", texte: "Texte \($0)",
+                           createdAt: 0, modifiedAt: Double($0))
+    }
+    let plafonnes = suggestionsDeFrappe(mot: "test", dictionnaire: nombreux, historique: [],
+                                        proposerDictionnaire: true, proposerHistorique: true,
+                                        plafond: 3)
+    check("le plafond est respecté", plafonnes.count == 3, "obtenu \(plafonnes.count)")
+
+    let motVide = suggestionsDeFrappe(mot: "", dictionnaire: dico, historique: hist,
+                                      proposerDictionnaire: true, proposerHistorique: true)
+    check("un mot vide ne propose rien", motVide.isEmpty)
+
+    check("un extrait tient sur une ligne et se coupe",
+          extraitSurUneLigne("première ligne\nseconde ligne", plafond: 40) == "première ligne")
+    check("le raccourci proposé est le premier mot en minuscules",
+          motClePropose(pour: "12 Rue des Lilas\n75000 Paris") == "12")
+
+    let ordre = suggestionsDeFrappe(mot: "adresse", dictionnaire: [], historique: hist,
+                                    proposerDictionnaire: false, proposerHistorique: true)
+    check("l'historique le plus récent passe devant",
+          ordre.first?.titre == "adresse postale ancienne",
+          "obtenu \(String(describing: ordre.first?.titre))")
+}
+
+section("Barre · règles de sûreté", attendu: 20)
+do {
+    check("un champ texte est accepté", roleEstChampDeTexte("AXTextField"))
+    check("une zone de texte est acceptée", roleEstChampDeTexte("AXTextArea"))
+    check("un rôle inconnu est accepté en repli", roleEstChampDeTexte(nil))
+    check("un bouton est refusé", !roleEstChampDeTexte("AXButton"))
+    check("un champ de mot de passe est refusé", !roleEstChampDeTexte("AXSecureTextField"))
+
+    func autorisee(modeActif: Bool = true, modePartage: Bool = false, notreApp: Bool = false,
+                   app: String? = "com.apple.TextEdit", exclues: Set<String> = [],
+                   securisee: Bool = false, role: String? = "AXTextField") -> Bool
+    {
+        barreDeFrappeAutorisee(modeActif: modeActif, modePartage: modePartage,
+                               estNotreApp: notreApp, identifiantApp: app,
+                               appsExclues: exclues, saisieSecurisee: securisee,
+                               roleDuChamp: role)
+    }
+    check("le cas conforme est autorisé", autorisee())
+    check("la barre coupée est refusée", !autorisee(modeActif: false))
+    check("le mode partage refuse la barre", !autorisee(modePartage: true))
+    check("notre propre application est refusée", !autorisee(notreApp: true))
+    check("une application exclue est refusée", !autorisee(exclues: ["com.apple.TextEdit"]))
+    check("un terminal est refusé", !autorisee(app: "com.apple.Terminal"))
+    check("la saisie sécurisée est refusée", !autorisee(securisee: true))
+    check("un champ non textuel est refusé", !autorisee(role: "AXButton"))
+
+    func tab(commande: Bool = false, controle: Bool = false, option: Bool = false,
+             maj: Bool = false, visible: Bool = true, suggestions: Bool = true) -> Bool
+    {
+        doitAccepterTab(.tabulation, commande: commande, controle: controle, option: option,
+                        majuscule: maj, barreVisible: visible, aDesSuggestions: suggestions)
+    }
+    check("Tab est accepté quand la barre propose", tab())
+    check("Tab n'est pas avalé quand la barre est fermée", !tab(visible: false))
+    check("Tab n'est pas avalé sans suggestion", !tab(suggestions: false))
+    check("Maj+Tab garde son sens", !tab(maj: true))
+    check("Cmd+Tab garde son sens", !tab(commande: true))
+    check("Ctrl+Tab garde son sens", !tab(controle: true))
+    check("Option+Tab garde son sens", !tab(option: true))
+}
+
+section("Store · dictionnaire", attendu: 12)
+do {
+    let store = try Store(path: makeSandbox() + "/dico.sqlite")
+    let compteVide = try store.compterDictionnaire()
+    check("le dictionnaire commence vide", compteVide == 0, "obtenu \(compteVide)")
+
+    let adresse = DictionnaireEntree(id: "a", motCle: "adresse", texte: "12 rue des Lilas",
+                                     createdAt: 10, modifiedAt: 10)
+    let iban = DictionnaireEntree(id: "b", motCle: "iban", texte: "FR76",
+                                  createdAt: 20, modifiedAt: 20)
+    try store.enregistrerDictionnaire(adresse)
+    try store.enregistrerDictionnaire(iban)
+    let compteDeux = try store.compterDictionnaire()
+    check("deux entrées sont enregistrées", compteDeux == 2, "obtenu \(compteDeux)")
+
+    let tout = try store.dictionnaireTout()
+    check("les entrées sont triées par raccourci", tout.map(\.motCle) == ["adresse", "iban"],
+          "obtenu \(tout.map(\.motCle))")
+    check("le texte est relu intact", tout.first?.texte == "12 rue des Lilas")
+
+    try store.enregistrerDictionnaire(DictionnaireEntree(id: "a", motCle: "adresse",
+                                                         texte: "nouvelle", createdAt: 999,
+                                                         modifiedAt: 30))
+    let apres = try store.dictionnaireTout().first { $0.id == "a" }
+    check("une mise à jour remplace le texte", apres?.texte == "nouvelle")
+    check("une mise à jour ne réécrit pas createdAt", apres?.createdAt == 10,
+          "obtenu \(String(describing: apres?.createdAt))")
+    check("une mise à jour bouge modifiedAt", apres?.modifiedAt == 30)
+
+    try store.supprimerDictionnaire("b")
+    let apresSuppression = try store.compterDictionnaire()
+    check("la suppression retire l'entrée", apresSuppression == 1, "obtenu \(apresSuppression)")
+    let historiqueVide = try store.count()
+    check("le dictionnaire ne touche pas l'historique", historiqueVide == 0,
+          "obtenu \(historiqueVide)")
+
+    try store.insert(.text("adresse de la mairie", hash: "h1", device: "m", at: 100),
+                     payload: nil, uti: "public.utf8-plain-text")
+    try store.insert(.text("École maternelle", hash: "h2", device: "m", at: 200),
+                     payload: nil, uti: "public.utf8-plain-text")
+    let prefixes = try store.candidatsDeFrappe(pour: "adr", limit: 10)
+    check("les candidats de frappe sont des préfixes", prefixes.map(\.contentHash) == ["h1"],
+          "obtenu \(prefixes.map(\.contentHash))")
+    let accent = try store.candidatsDeFrappe(pour: "eco", limit: 10)
+    check("le repli plein texte retrouve l'accent", accent.map(\.contentHash) == ["h2"],
+          "obtenu \(accent.map(\.contentHash))")
+    let vide = try store.candidatsDeFrappe(pour: " ", limit: 10)
+    check("un préfixe vide ne rend rien", vide.isEmpty)
 }
 
 verifierLesSections()

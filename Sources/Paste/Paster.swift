@@ -169,6 +169,51 @@ final class Paster {
         }
     }
 
+    /// Insère un texte brut à la place des `nombre` derniers caractères du champ actif.
+    ///
+    /// C'est le geste de la barre de frappe : le mot tapé est effacé par des
+    /// `CGEvent` de retour arrière SIGNÉS comme les nôtres, puis le texte part par le
+    /// même Cmd-V que le reste du produit. Les effacements sont signés pour que le tap
+    /// les ignore : sans la signature, le tampon de frappe les verrait comme des
+    /// touches de l'utilisateur et se viderait au milieu de sa propre insertion.
+    ///
+    /// Le texte inséré RESTE dans le presse-papiers, comme tout collage de
+    /// Copyclipzer, et notre écriture ne revient pas dans l'historique grâce à
+    /// `capture.ignorerJusqua`. Renvoi sur la boucle principale pour la même raison
+    /// que `coller` : jamais de travail lourd dans le callback du tap.
+    func remplacer(par texte: String, effacer nombre: Int) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            for _ in 0..<max(0, nombre) {
+                Paster.poserEffacement()
+            }
+            let pressePapiers = NSPasteboard.general
+            pressePapiers.clearContents()
+            pressePapiers.setString(texte, forType: .string)
+            capture.ignorerJusqua(pressePapiers.changeCount)
+            journal.info("barre", "insertion de \(texte.count) caractères dans "
+                + "\(Paster.appDeDevant()) après \(max(0, nombre)) effacement(s)")
+            // Un court instant entre les effacements et le collage : l'ordre des
+            // événements suffit en théorie, ce délai couvre les applications qui
+            // traitent la frappe dans un tour de boucle différent.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                Paster.poserCmdV()
+            }
+        }
+    }
+
+    /// Une paire appui/relâchement du retour arrière, signée comme le Cmd-V. Le code
+    /// 51 est celui de la touche d'effacement arrière sur toutes les dispositions.
+    private static func poserEffacement() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let bas = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true)
+        let haut = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false)
+        for evenement in [bas, haut] {
+            evenement?.setIntegerValueField(.eventSourceUserData, value: signatureDuCollage)
+            evenement?.post(tap: .cghidEventTap)
+        }
+    }
+
     /// L'écriture elle-même, qui rend le `changeCount` obtenu. Seul le collage l'appelle
     /// désormais, mais elle reste une fonction à part pour que le QUOI (décidé par
     /// `representationAEcrire`) et le COMMENT (cette conversation avec `NSPasteboard`) ne

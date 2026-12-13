@@ -18,6 +18,11 @@ final class EventTap {
     /// avalé : un `flagsChanged` ne se consomme jamais, il laisserait le modificateur
     /// coincé pour l'application de devant.
     private let onAccordFnMaj: (() -> Void)?
+    /// Appelé pour chaque frappe ORDINAIRE (hors synthétique), avant l'aiguillage du
+    /// geste. Rend `true` pour avaler l'événement : seul Tab est concerné, et seulement
+    /// quand la barre de frappe propose quelque chose. Voir
+    /// `BarreDeFrappeControleur.touche`.
+    private let onFrappe: ((ToucheFrappee, CGEvent) -> Bool)?
     /// L'accord en cours. Un état, comme `etatPhysique`, parce qu'il se lit dans la SUITE
     /// des événements ; la règle, elle, vit dans `AccordFnMaj`, du côté pur.
     private var accordFnMaj = AccordFnMaj()
@@ -55,7 +60,8 @@ final class EventTap {
          onRaccourciGlobal: (() -> Void)?,
          onAccordFnMaj: (() -> Void)? = nil,
          etatDuGeste: @escaping () -> HotKeyState,
-         raccourciGlobal: @escaping () -> RaccourciGlobal?)
+         raccourciGlobal: @escaping () -> RaccourciGlobal?,
+         onFrappe: ((ToucheFrappee, CGEvent) -> Bool)? = nil)
     {
         self.onInput = onInput
         self.onCopyShortcut = onCopyShortcut
@@ -63,6 +69,7 @@ final class EventTap {
         self.onAccordFnMaj = onAccordFnMaj
         self.etatDuGeste = etatDuGeste
         self.raccourciGlobal = raccourciGlobal
+        self.onFrappe = onFrappe
     }
 
     /// Idempotent. Sans la garde, un second appel écrase `tap` et `source` sans
@@ -261,6 +268,15 @@ final class EventTap {
             }
         }
 
+        // La barre de frappe voit les frappes ordinaires, jamais les synthétiques.
+        // Elle ne peut avaler qu'une touche, Tab, et seulement quand elle propose
+        // quelque chose : tout le reste retombe dans l'aiguillage du geste ci-dessous.
+        if !synthetique, typePur == .keyDown, let onFrappe,
+           onFrappe(classerFrappe(code: code, caractere: caractere), event)
+        {
+            return nil
+        }
+
         let decision = decider(type: typePur,
                                commandEnfonce: flags.contains(.maskCommand),
                                majEnfonce: flags.contains(.maskShift),
@@ -271,7 +287,6 @@ final class EventTap {
                                etat: etatDuGeste(),
                                caractere: caractere,
                                estRepetition: estRepetition)
-
         switch decision {
         case .relayer:
             return Unmanaged.passUnretained(event)
