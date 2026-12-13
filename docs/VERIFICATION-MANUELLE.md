@@ -140,3 +140,21 @@ Préalable : l'autorisation Accessibilité est accordée. Ouvrir le menu de l'ic
 11. **Les frappes synthétiques ne déclenchent rien.** Lancer `osascript -e 'tell application "TextEdit" to activate' -e 'tell application "System Events" to keystroke "adr"'`. Attendu : aucune liste. C'est la garantie que la liste suit le clavier matériel et pas les outils qui postent des événements, et c'est aussi son sabotage : une version qui accepterait les synthétiques ferait paraître la liste ici.
 12. **L'insertion ne crée pas de doublon.** Après une insertion, ouvrir le panneau. Attendu : le texte inséré n'apparaît pas comme une nouvelle copie. Notre écriture du presse-papiers est ignorée par `capture.ignorerJusqua`.
 13. **Les accents se cherchent dans le dictionnaire.** Taper `ecole` dans un champ, quand un extrait du dictionnaire contient « École ». Attendu : l'extrait remonte, car le filtre du dictionnaire replie casse et accents. L'historique, lui, garde la recherche d'origine du panneau.
+
+### 12. Le filtre de secrets Gitleaks
+
+Ce point couvre ce qu'aucun test unitaire ne peut voir : la copie réelle, le binaire embarqué et l'effet des deux interrupteurs. Les règles pures (rapport JSON, RTF, image à texte, panne du moteur, moteur différé) sont mesurées dans `Tests/CopyclipzerTests/main.swift`.
+
+Préalable : l'autorisation Accessibilité est accordée, et l'app installée vient d'un `./install.sh` récent, sinon le binaire peut manquer au bundle.
+
+1. **Le binaire est là.** `ls -l /Applications/Copyclipzer.app/Contents/Resources/gitleaks` montre un exécutable, et `/Applications/Copyclipzer.app/Contents/Resources/gitleaks version` répond la version du build (8.30.1 au 2026-12-13). Le journal de démarrage contient `[secrets] moteur Gitleaks : .../gitleaks`.
+2. **Une clé AWS ne s'enregistre pas.** Copier `AKIAZ7Q2XWPN4RTY6LMN` dans TextEdit (Cmd-C). Attendu : la clé n'apparaît pas dans le panneau fn+Maj, et le journal contient `copie ignorée (secret aws-access-token)`. Le presse-papiers, lui, garde la clé : Copyclipzer ne le vide pas.
+3. **Un jeton GitHub non plus.** Copier `ghp_9fK2mQ7pR4sT8vX1zB3nC5dL6gH0jW2aE4yU`. Attendu : même refus, règle `github-pat`.
+4. **Un texte ordinaire entre.** Copier `bonjour tout le monde`. Attendu : la ligne paraît normalement dans le panneau.
+5. **L'interrupteur coupe le filtre.** Menu de l'icône (clic droit) ou ⚙︎ du panneau, décocher **Ne pas enregistrer les secrets**. Copier de nouveau la clé AWS. Attendu : elle est enregistrée et visible. Recocher : la copie suivante est refusée. L'état survit à un relancement (il vit dans `UserDefaults`).
+6. **Le filtre survit à une copie riche.** Copier une clé depuis une application qui écrit du RTF (TextEdit en mode riche), sans texte brut associé. Attendu : refus. Une image dont le texte porte une clé est refusée aussi, mesuré par le banc : le texte serait écrit dans `searchText` même quand le type retenu est l'image.
+7. **Une panne échoue OUVERT, et le dit.** Le banc neutralise le moteur (`indisponible`) et vérifie que la copie est conservée avec une ligne d'alerte unique. Ce choix est volontaire : un gitleaks cassé ne doit pas transformer le presse-papiers en boîte noire. Le journal nomme la panne, l'utilisateur peut couper l'interrupteur ou réinstaller.
+
+**Limites assumées.** Le filtre porte sur les nouvelles copies de texte ; il ne purge pas l'historique déjà présent. Une capture d'écran contenant une clé reste une image, car l'OCR n'est pas un contrôle de secret. Un texte de plusieurs mégaoctets peut dépasser le délai de 5 s et être conservé, avec une ligne `filtre indisponible` dans le journal. Un extrait saisi à la main dans le dictionnaire n'est jamais filtré : c'est une décision explicite.
+
+**Le dépôt et l'app ne lisent pas la même configuration.** `.gitleaks.toml`, à la racine, autorise les deux clés FACTICES ci-dessus pour que le scan du dépôt ne les prenne pas pour des fuites. Le moteur embarqué, lui, part d'un dossier temporaire, ignore `GITLEAKS_CONFIG` et `GITLEAKS_CONFIG_TOML`, et applique sa configuration compilée : les tests réels ci-dessus prouvent qu'il continue de détecter ces deux chaînes malgré le fichier du dépôt.

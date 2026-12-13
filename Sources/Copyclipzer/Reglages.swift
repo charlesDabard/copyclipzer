@@ -13,6 +13,7 @@ final class Reglages: ObservableObject {
         static let taille = "tailleHistorique"
         static let retention = "retentionJours"
         static let appsExclues = "appsExclues"
+        static let filtrerSecrets = "filtrerLesSecrets"
         static let raccourciKeycode = "raccourciKeycode"
         static let raccourciOption = "raccourciOption"
         static let raccourciCommande = "raccourciCommande"
@@ -41,6 +42,14 @@ final class Reglages: ObservableObject {
     /// (1Password et compagnie marquent `org.nspasteboard.ConcealedType`, déjà ignoré).
     @Published var appsExclues: [String] {
         didSet { defaults.set(appsExclues, forKey: Cle.appsExclues) }
+    }
+
+    /// Ne pas enregistrer les copies qui ressemblent à un secret (clé d'API, jeton,
+    /// clé privée). Vrai par défaut : c'est la promesse « jamais de secret en base »,
+    /// et l'interrupteur existe pour le jour où le filtre gêne un usage précis.
+    /// `CaptureService` ne fait que recevoir la valeur courante.
+    @Published var filtrerSecrets: Bool {
+        didSet { defaults.set(filtrerSecrets, forKey: Cle.filtrerSecrets) }
     }
 
     /// Le moyen d'ouvrir le panneau, ou nil tant que l'utilisateur n'a pas choisi. nil
@@ -84,6 +93,7 @@ final class Reglages: ObservableObject {
         let brutRetention = defaults.object(forKey: Cle.retention) as? Int ?? 0
         retentionJours = retentionJoursBornee(brutRetention)
         appsExclues = defaults.stringArray(forKey: Cle.appsExclues) ?? []
+        filtrerSecrets = defaults.object(forKey: Cle.filtrerSecrets) as? Bool ?? true
         raccourci = Reglages.lireRaccourci(defaults)
         // `object(forKey:)` et non `bool(forKey:)` : ce dernier rend faux pour une clé
         // ABSENTE, ce qui couperait la barre à la première installation au lieu de

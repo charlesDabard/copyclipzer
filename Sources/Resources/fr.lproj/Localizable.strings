@@ -150,8 +150,14 @@
 /* Menu de l'icone : mode partage d'ecran. */
 "menu.mode_partage" = "Mode partage d'écran";
 
+/* Menu de l'icone : filtre les secrets copies. */
+"menu.filtrer_secrets" = "Ne pas enregistrer les secrets";
+
 /* Info-bulle de l'icone quand le mode partage est actif. */
 "icone.partage_actif" = "Copyclipzer · mode partage d'écran actif, la liste de frappe est masquée";
+
+/* Reglages : filtre de secrets Gitleaks. */
+"reglages.secrets.filtrer" = "Ne pas enregistrer les secrets (Gitleaks)";
 
 /* Reglages : interrupteur de la liste de frappe. */
 "reglages.barre.activer" = "Afficher la liste pendant la frappe";

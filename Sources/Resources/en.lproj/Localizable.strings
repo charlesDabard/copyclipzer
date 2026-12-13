@@ -150,8 +150,14 @@
 /* Status icon menu: screen-sharing mode. */
 "menu.mode_partage" = "Screen-sharing mode";
 
+/* Status icon menu: filters copied secrets. */
+"menu.filtrer_secrets" = "Don't save secrets";
+
 /* Status icon tooltip when screen-sharing mode is on. */
 "icone.partage_actif" = "Copyclipzer · screen-sharing mode on, the typing list is hidden";
+
+/* Settings: Gitleaks secret filter. */
+"reglages.secrets.filtrer" = "Don't save secrets (Gitleaks)";
 
 /* Settings: typing list switch. */
 "reglages.barre.activer" = "Show the list while typing";

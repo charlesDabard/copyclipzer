@@ -55,6 +55,9 @@ final class RechercheModel: ObservableObject {
     @Published var modePartage = false
     @Published var sourceDictionnaire = true
     @Published var sourceHistorique = true
+    /// Le filtre de secrets (Gitleaks), actif par défaut. Il vit avec la capture, pas
+    /// avec la barre, mais il se règle depuis le même menu.
+    @Published var filtreSecrets = true
 
     var onChoisirTaille: ((Int) -> Void)?
     var onChoisirRetention: ((Int) -> Void)?
@@ -68,6 +71,7 @@ final class RechercheModel: ObservableObject {
     var onBasculerModePartage: (() -> Void)?
     var onBasculerSourceDictionnaire: (() -> Void)?
     var onBasculerSourceHistorique: (() -> Void)?
+    var onBasculerFiltreSecrets: (() -> Void)?
     var onOuvrirDictionnaire: (() -> Void)?
     /// L'identifiant d'une ligne de l'historique à enregistrer dans le dictionnaire.
     var onAjouterAuDictionnaire: ((String) -> Void)?
@@ -360,6 +364,11 @@ struct RechercheView: View {
                         ))
                     }
                 }
+
+                Toggle(l10n("reglages.secrets.filtrer"), isOn: Binding(
+                    get: { model.filtreSecrets },
+                    set: { _ in model.onBasculerFiltreSecrets?() }
+                ))
 
                 Divider()
                 Toggle(l10n("reglages.barre.activer"), isOn: Binding(
