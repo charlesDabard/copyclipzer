@@ -23,10 +23,13 @@ func roleEstChampDeTexte(_ role: String?) -> Bool {
 
 /// Les applications où la barre ne paraît jamais, quels que soient les réglages.
 ///
-/// Les terminaux d'abord : Tab y fait la complétion du shell, et l'avaler casserait
-/// un geste bien plus utile que la suggestion. Les gestionnaires de mots de passe
-/// ensuite, même si la saisie sécurisée les couvre déjà : ce sont les applications
-/// où une suggestion d'historique serait le plus grave.
+/// Les terminaux classiques d'abord : Tab y fait la complétion du shell, et l'avaler
+/// casserait un geste plus utile que la suggestion. cmux n'y est PAS : c'est
+/// l'interface dans laquelle Charles écrit, et il y veut la barre. S'il préfère la
+/// complétion du shell, le réglage « Applications exclues » la coupe pour cmux comme
+/// pour le reste. Les gestionnaires de mots de passe ensuite, même si la saisie
+/// sécurisée les couvre déjà : ce sont les applications où une suggestion d'historique
+/// serait le plus grave.
 let applicationsSansBarreDeFrappe: Set<String> = [
     "com.apple.Terminal",
     "com.googlecode.iterm2",
@@ -34,7 +37,6 @@ let applicationsSansBarreDeFrappe: Set<String> = [
     "com.mitchellh.ghostty",
     "net.kovidgoyal.kitty",
     "org.alacritty",
-    "com.cmuxterm.app",
     "com.github.wez.wezterm",
     "co.zeit.hyper",
     "com.raphaelamorim.rio",
@@ -80,22 +82,21 @@ func doitAccepterTab(_ touche: ToucheFrappee,
     return barreVisible && aDesSuggestions
 }
 
-/// Combien de caractères effacer avant d'insérer la suggestion, ou `nil` si le champ
-/// ne correspond plus assez au tampon pour qu'on ait le droit de toucher à son texte.
+/// Combien de caractères effacer avant d'insérer la suggestion, ou `nil` quand le
+/// tampon est vide (il n'y a rien à remplacer).
 ///
 /// `champ` est le fragment qui précède le curseur, lu par l'accessibilité. Il peut
-/// être `nil` (l'application ne publie rien) : on retombe alors sur le tampon, tenu
-/// par les frappes de l'utilisateur. S'il est plus long que le tampon mais finit par
-/// lui, on n'efface QUE la partie suivie : c'est le cas d'une plage AX en retard, qui
-/// incluait un caractère de plus. Un fragment qui ne finit pas par le tampon reste un
-/// refus : le curseur a bougé sans qu'on le voie.
+/// être `nil` (l'application ne publie rien) ou ne pas correspondre au tampon : un
+/// terminal expose tout son écran, et une plage AX peut être en retard. Le tampon
+/// fait alors foi, parce que c'est lui qui a suivi les frappes et que tous les
+/// changements de contexte connus (clic, flèche, changement d'application) le
+/// réinitialisent. Quand le fragment correspond exactement, sa longueur est utilisée,
+/// pour ne pas dépendre d'un comptage différent sur les caractères composés.
 func longueurARemplacer(champ: String?, tampon: String) -> Int? {
     guard !tampon.isEmpty else { return nil }
-    guard let champ else { return tampon.count }
-    guard !champ.isEmpty else { return nil }
+    guard let champ, !champ.isEmpty else { return tampon.count }
     let cleDuChamp = cleDeRecherche(champ)
     let cleDuTampon = cleDeRecherche(tampon)
     if cleDuChamp == cleDuTampon { return champ.count }
-    if cleDuChamp.hasSuffix(cleDuTampon) { return tampon.count }
-    return nil
+    return tampon.count
 }
