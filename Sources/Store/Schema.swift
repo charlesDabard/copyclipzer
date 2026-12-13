@@ -3,7 +3,7 @@ import Foundation
 /// Migrations par `PRAGMA user_version`, la convention relevée dans Deck.
 /// Chaque version est une fonction qui ne s'applique qu'une fois, dans l'ordre.
 enum Schema {
-    static let currentVersion: Int32 = 6
+    static let currentVersion: Int32 = 7
 
     static func migrate(_ db: Database) throws {
         if db.userVersion < 1 {
@@ -29,6 +29,10 @@ enum Schema {
         if db.userVersion < 6 {
             try db.transaction { try v6(db) }
             db.userVersion = 6
+        }
+        if db.userVersion < 7 {
+            try db.transaction { try v7(db) }
+            db.userVersion = 7
         }
     }
 
@@ -86,10 +90,22 @@ enum Schema {
         try remplirLaRechercheRepliee(db)
     }
 
-    private static func remplirLaRechercheRepliee(_ db: Database) throws {
-        let lignes = try db.query("""
-        SELECT id, title, searchText FROM item WHERE searchNormalise IS NULL
-        """)
+    /// Recalcule TOUTES les formes repliées, pas seulement les manquantes.
+    ///
+    /// La première écriture de la colonne collait « titre + espace + texte » sans
+    /// filtrer le titre vide : les images OCRisées et toutes les entrées sans titre
+    /// commençaient donc par une espace, et aucun préfixe tapé ne les rencontrait.
+    /// Mesuré sur la base réelle le 2026-12-13 : 103 entrées. Une v7 plutôt qu'un
+    /// rattrapage discret, pour que la correction soit datée dans le schéma.
+    static func v7(_ db: Database) throws {
+        try remplirLaRechercheRepliee(db, seulementLesNulles: false)
+    }
+
+    private static func remplirLaRechercheRepliee(_ db: Database,
+                                                  seulementLesNulles: Bool = true) throws
+    {
+        let filtre = seulementLesNulles ? "WHERE searchNormalise IS NULL" : ""
+        let lignes = try db.query("SELECT id, title, searchText FROM item \(filtre)")
         for ligne in lignes {
             guard case let .text(id)? = ligne["id"] else { continue }
             func texte(_ cle: String) -> String {
@@ -97,7 +113,7 @@ enum Schema {
                 return ""
             }
             try db.run("UPDATE item SET searchNormalise = ? WHERE id = ?",
-                       [.text(cleDeFrappe(texte("title") + " " + texte("searchText"))),
+                       [.text(texteNormalise(titre: texte("title"), texte: texte("searchText"))),
                         .text(id)])
         }
     }
