@@ -241,15 +241,29 @@ final class BarreDeFrappeControleur {
                 guard let self, self.generationDuMot == jeton else { return }
                 let longueur: Int
                 if let reel {
-                    // Le champ répond : le mot réel doit être EXACTEMENT celui du
-                    // tampon. Un mot vide, ou différent, veut dire que le curseur a
-                    // bougé sans qu'on le voie, et on n'efface rien du tout.
-                    guard !reel.isEmpty, cleDeFrappe(reel) == cleDeFrappe(mot) else {
-                        journal.alerte("barre", "le mot du champ ne correspond plus au tampon, "
-                            + "insertion annulée")
+                    // Le champ répond : le mot réel doit correspondre à celui du
+                    // tampon. L'égalité stricte refusait aussi les cas où le champ
+                    // contient un peu plus de texte avant le mot suivi (un caractère
+                    // arrivé avant le tap, une composition) : on accepte alors le
+                    // SUFFIXE, et on n'efface que la partie réellement suivie. Un mot
+                    // qui ne finit pas par celui du tampon reste un refus : il veut
+                    // dire que le curseur a bougé sans qu'on le voie.
+                    guard !reel.isEmpty else {
+                        journal.alerte("barre", "champ vide devant le curseur, insertion annulée")
                         return
                     }
-                    longueur = reel.count
+                    let cleDuChamp = cleDeRecherche(reel)
+                    let cleDuMot = cleDeRecherche(mot)
+                    if cleDuChamp == cleDuMot {
+                        longueur = reel.count
+                    } else if cleDuChamp.hasSuffix(cleDuMot) {
+                        longueur = mot.count
+                    } else {
+                        journal.alerte("barre", "mot du champ différent du tampon dans "
+                            + "\(Paster.appDeDevant()) (champ \(reel.count) caractères, "
+                            + "tampon \(mot.count)), insertion annulée")
+                        return
+                    }
                 } else {
                     // Pas d'accessibilité : le tampon est la seule mesure, et il vient
                     // d'être tenu par les frappes de l'utilisateur.
