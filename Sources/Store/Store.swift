@@ -40,7 +40,7 @@ final class Store {
                         item.sourceBundleID.map { SQLValue.text($0) } ?? .null,
                         .int(item.pinned ? 1 : 0), .int(item.isRemote ? 1 : 0),
                         item.thumb.map { SQLValue.blob($0) } ?? .null,
-                        .text(cleDeFrappe(item.title + " " + item.searchText))])
+                        .text(texteNormalise(titre: item.title, texte: item.searchText))])
             var blob: SQLValue = .null
             var chemin: SQLValue = .null
             if let payload {
@@ -195,7 +195,7 @@ final class Store {
     /// pour que le rattrapage ne revienne pas sur une image où l'OCR n'a rien trouvé.
     func definirTexteRecherche(_ id: String, _ texte: String) throws {
         try db.run("UPDATE item SET searchText = ?, searchNormalise = ?, ocrFait = 1 WHERE id = ?",
-                   [.text(texte), .text(cleDeFrappe(texte)), .text(id)])
+                   [.text(texte), .text(texteNormalise(titre: "", texte: texte)), .text(id)])
     }
 
     /// Les entrées image qui ne sont pas encore passées à l'OCR.

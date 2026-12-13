@@ -108,3 +108,14 @@ func dernierFragmentSansBlanc(_ texte: String) -> String {
 func cleDeFrappe(_ texte: String) -> String {
     texte.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
 }
+
+/// La forme repliée d'une entrée, pour la recherche de préfixe de la barre : titre et
+/// texte complets, mis bout à bout, sans espace de tête quand le titre est vide.
+///
+/// L'espace compte : une image OCRisée a un titre vide et tout son texte dans
+/// `searchText`. Coller « titre + espace + texte » sans filtrer le titre vide donnait
+/// une forme qui commençait par une espace, et le préfixe tapé ne la rencontrait
+/// jamais. Mesuré sur la base réelle le 2026-12-13 : 103 entrées dans ce cas.
+func texteNormalise(titre: String, texte: String) -> String {
+    cleDeFrappe([titre, texte].filter { !$0.isEmpty }.joined(separator: " "))
+}

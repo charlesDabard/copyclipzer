@@ -136,8 +136,8 @@ do {
           db.userVersion == Schema.currentVersion,
           "obtenu \(db.userVersion) pour \(Schema.currentVersion) attendus")
     // En clair, et pas seulement comparée à `currentVersion` : une base neuve doit
-    // sortir en 6, sinon les migrations v4, v5 et v6 n'ont pas tourné.
-    check("une base neuve est en user_version 6", db.userVersion == 6,
+    // sortir en 7, sinon les migrations v4, v5, v6 et v7 n'ont pas tourné.
+    check("une base neuve est en user_version 7", db.userVersion == 7,
           "obtenu \(db.userVersion)")
 
     // La v3 pose le suivi de l'OCR. On lit la FORME que SQLite rend, pas l'intention :
@@ -4341,7 +4341,7 @@ do {
           "un second fn+Maj laisserait le panneau ouvert")
 }
 
-section("Frappe · tampon de mot", attendu: 21)
+section("Frappe · tampon de mot", attendu: 23)
 do {
     // Classification : les codes sont ceux de CGEvent, et une touche de texte porte
     // son caractère, pas son code.
@@ -4386,6 +4386,10 @@ do {
           dernierFragmentSansBlanc("bonjour le mo") == "mo")
     check("le fragment ignore un blanc final", dernierFragmentSansBlanc("bonjour ") == "")
     check("la clé ignore casse et accents", cleDeFrappe("École") == "ecole")
+    check("la forme repliée d'une image sans titre ne commence pas par une espace",
+          texteNormalise(titre: "", texte: "Facture électronique") == "facture electronique")
+    check("la forme repliée joint titre et texte",
+          texteNormalise(titre: "École", texte: "maternelle") == "ecole maternelle")
 }
 
 section("Barre · suggestions", attendu: 16)
@@ -4519,7 +4523,7 @@ do {
     check("Option+Tab garde son sens", !tab(option: true))
 }
 
-section("Store · dictionnaire", attendu: 12)
+section("Store · dictionnaire", attendu: 13)
 do {
     let store = try Store(path: makeSandbox() + "/dico.sqlite")
     let compteVide = try store.compterDictionnaire()
@@ -4565,6 +4569,17 @@ do {
     let accent = try store.candidatsDeFrappe(pour: "eco", limit: 10)
     check("le repli plein texte retrouve l'accent", accent.map(\.contentHash) == ["h2"],
           "obtenu \(accent.map(\.contentHash))")
+    // Une image OCRisée a un titre vide et tout son texte dans searchText. La forme
+    // repliée ne doit pas commencer par une espace, sinon le préfixe ne la rencontre
+    // jamais. Défaut mesuré sur la base réelle le 2026-12-13 : 103 entrées.
+    let imageOCR = ClipItem(id: "ocr", createdAt: 300, modifiedAt: 300, deviceID: "m",
+                            kind: .image, title: "", searchText: "Facture électronique",
+                            contentHash: "h3", byteSize: 10, sourceBundleID: nil,
+                            pinned: false, isRemote: false)
+    try store.insert(imageOCR, payload: Data([1]), uti: "public.png")
+    let trouveeOCR = try store.candidatsDeFrappe(pour: "facture", limit: 10)
+    check("une image OCR sans titre se trouve par son texte",
+          trouveeOCR.contains { $0.id == "ocr" }, "obtenu \(trouveeOCR.map(\.contentHash))")
     let vide = try store.candidatsDeFrappe(pour: " ", limit: 10)
     check("un préfixe vide ne rend rien", vide.isEmpty)
 }
