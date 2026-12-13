@@ -46,7 +46,7 @@ func suggestionsDeFrappe(mot: String,
                          proposerHistorique: Bool,
                          plafond: Int = 5) -> [SuggestionFrappe]
 {
-    let cle = cleDeFrappe(mot)
+    let cle = cleDeRecherche(mot)
     guard !cle.isEmpty, plafond > 0 else { return [] }
 
     var sorties: [SuggestionFrappe] = []
@@ -57,8 +57,8 @@ func suggestionsDeFrappe(mot: String,
         // sans se souvenir du raccourci. À rang égal, le raccourci le plus court
         // d'abord, puis le plus récemment modifié.
         let classees = dictionnaire.compactMap { entree -> (Int, DictionnaireEntree)? in
-            if cleDeFrappe(entree.motCle).hasPrefix(cle) { return (0, entree) }
-            if cleDeFrappe(entree.texte).hasPrefix(cle) { return (1, entree) }
+            if cleDeRecherche(entree.motCle).hasPrefix(cle) { return (0, entree) }
+            if cleDeRecherche(entree.texte).hasPrefix(cle) { return (1, entree) }
             return nil
         }.sorted { gauche, droite in
             if gauche.0 != droite.0 { return gauche.0 < droite.0 }
@@ -84,8 +84,8 @@ func suggestionsDeFrappe(mot: String,
             // utile est déjà dans le dictionnaire n'a rien à ajouter.
             guard !entree.searchText.isEmpty,
                   !textesDuDictionnaire.contains(entree.searchText) else { return nil }
-            if cleDeFrappe(entree.title).hasPrefix(cle) { return (0, entree) }
-            if cleDeFrappe(entree.searchText).hasPrefix(cle) { return (1, entree) }
+            if cleDeRecherche(entree.title).hasPrefix(cle) { return (0, entree) }
+            if cleDeRecherche(entree.searchText).hasPrefix(cle) { return (1, entree) }
             return nil
         }.sorted { gauche, droite in
             if gauche.0 != droite.0 { return gauche.0 < droite.0 }
