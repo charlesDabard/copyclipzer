@@ -12,6 +12,17 @@ final class CaptureService {
     private let store: Store
     private var policy: CapturePolicy
     private let deviceID: String
+    /// Le moteur de secrets, nil quand l'application n'en a pas (uniquement les tests
+    /// qui ne testent pas ce chemin). Le filtre ne s'active que si l'interrupteur est
+    /// ouvert ET que ce moteur existe.
+    private let detecteur: AnalyseurDeSecrets?
+    /// L'interrupteur « ne pas enregistrer les secrets ». Vrai par défaut côté
+    /// `Reglages` ; ce service ne fait que recevoir la valeur courante.
+    private var filtreSecretsActif: Bool
+    /// Une indisponibilité ne s'écrit qu'une fois par panne : sinon un gitleaks
+    /// introuvable remplirait le journal à chaque copie. Remis à zéro dès qu'une
+    /// analyse rend autre chose.
+    private var indisponibiliteSignalee = false
     private var lastCount: Int
     private var timer: Timer?
 
@@ -31,11 +42,16 @@ final class CaptureService {
     /// l'OCR ne tournait qu'au rattrapage du démarrage, jamais sur une image copiée à chaud.
     var onImageCapturee: ((String, Data) -> Void)?
 
-    init(pasteboard: PasteboardReading, store: Store, policy: CapturePolicy, deviceID: String) {
+    init(pasteboard: PasteboardReading, store: Store, policy: CapturePolicy,
+         deviceID: String, detecteur: AnalyseurDeSecrets? = nil,
+         filtreSecretsActif: Bool = false)
+    {
         self.pasteboard = pasteboard
         self.store = store
         self.policy = policy
         self.deviceID = deviceID
+        self.detecteur = detecteur
+        self.filtreSecretsActif = filtreSecretsActif
         lastCount = pasteboard.changeCount
     }
 
@@ -59,8 +75,8 @@ final class CaptureService {
         let decision = policy.decide(snapshot)
         let source = snapshot.sourceBundleID ?? "app inconnue"
         guard case let .keep(kind) = decision else {
-            // Le vide seul se relit. Un marqueur, une application exclue ou un motif
-            // secret sont des refus définitifs : les relire ne changerait rien.
+            // Le vide seul se relit. Un marqueur, une application exclue ou un contenu
+            // refusé sont des refus définitifs : les relire ne changerait rien.
             if case .ignore("vide") = decision, !dueAUneRelance {
                 relance = true
             }
@@ -78,6 +94,61 @@ final class CaptureService {
                 journal.info("capture", "copie ignorée (\(motif)\(types)) depuis \(source)")
             }
             return false
+        }
+
+        let texteASoumettre = texteDesSecrets(snapshot)
+        // Au-delà du plafond de blob, l'entrée sera refusée de toute façon : lancer
+        // gitleaks dessus ne ferait que retarder un refus déjà acquis.
+        let sousLePlafond = texteASoumettre.utf8.count <= BlobStore.plafond
+        guard filtreSecretsActif, let detecteur, !texteASoumettre.isEmpty, sousLePlafond else {
+            return enregistrer(snapshot: snapshot, kind: kind, source: source, issue: .propre)
+        }
+
+        // Le moteur réel répond sur le fil principal, après son passage sur sa file
+        // dédiée. La valeur rendue ici ne vaut donc que pour un moteur SYNCHRONE (les
+        // tests) ; l'application n'utilise pas le retour, seuls le journal et la base
+        // comptent.
+        var resultat = false
+        detecteur.analyser(texteASoumettre) { [weak self] issue in
+            resultat = self?.enregistrer(snapshot: snapshot, kind: kind, source: source,
+                                         issue: issue) ?? false
+        }
+        return resultat
+    }
+
+    /// Tout ce qui peut être écrit dans l'entrée, pas seulement le type retenu : une
+    /// image accompagnée d'un texte écrit ce texte dans `searchText`, et le laisser
+    /// passer ferait entrer un secret par la petite porte. Le RTF n'est décodé que si
+    /// le texte brut manque ; les fichiers n'exposent que leurs chemins.
+    private func texteDesSecrets(_ s: RawSnapshot) -> String {
+        var morceaux: [String] = []
+        if let texte = s.text, !texte.isEmpty { morceaux.append(texte) }
+        if let rtf = s.rtf, let texte = String(data: rtf, encoding: .utf8),
+           !texte.isEmpty, texte != s.text
+        {
+            morceaux.append(texte)
+        }
+        if !s.fileURLs.isEmpty { morceaux.append(s.fileURLs.joined(separator: "\n")) }
+        return morceaux.joined(separator: "\n")
+    }
+
+    private func enregistrer(snapshot: RawSnapshot, kind: ClipKind, source: String,
+                             issue: ResultatSecret) -> Bool
+    {
+        switch issue {
+        case let .trouve(regle):
+            // La règle part au journal, jamais le contenu : elle suffit à comprendre
+            // le refus sans écrire la clé quelque part.
+            indisponibiliteSignalee = false
+            journal.info("capture", "copie ignorée (secret \(regle)) depuis \(source)")
+            return false
+        case let .indisponible(motif):
+            if !indisponibiliteSignalee {
+                indisponibiliteSignalee = true
+                journal.alerte("secrets", "filtre indisponible (\(motif)), copies conservées")
+            }
+        case .propre:
+            indisponibiliteSignalee = false
         }
 
         let payload = chargeUtile(kind: kind, snapshot: snapshot)
@@ -172,9 +243,14 @@ final class CaptureService {
 
     /// Remplace à chaud la liste des bundles exclus de la capture. Les Réglages
     /// l'appellent quand l'utilisateur modifie la liste, sans relancer l'application.
-    /// Le motif secret éventuel est conservé tel quel.
     func definirBundlesExclus(_ ids: Set<String>) {
-        policy = CapturePolicy(blockedBundleIDs: ids, secretPattern: policy.secretPattern)
+        policy = CapturePolicy(blockedBundleIDs: ids)
+    }
+
+    /// Ouvre ou ferme le filtre de secrets à chaud. Le moteur est déjà en place ; seul
+    /// l'interrupteur change, ce qui évite de recréer un binaire ou une file.
+    func definirFiltreSecrets(_ actif: Bool) {
+        filtreSecretsActif = actif
     }
 
     func stop() {

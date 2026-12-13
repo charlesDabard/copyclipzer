@@ -128,10 +128,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fatalError("Copyclipzer : base illisible : \(error)")
         }
         journal.info("demarrage", "base ouverte, \(journal.essayer("store", "comptage") { try store.count() } ?? -1) entrées")
+        let binaireGitleaks = LocalisationGitleaks.binaireEmbarque()
+            ?? LocalisationGitleaks.binaireDuSysteme()
+        if let binaireGitleaks {
+            journal.info("secrets", "moteur Gitleaks : \(binaireGitleaks.path), filtre "
+                + "\(reglages.filtrerSecrets ? "ACTIF" : "désactivé")")
+        } else {
+            journal.alerte("secrets", "binaire Gitleaks introuvable, le filtre de secrets est inopérant")
+        }
         capture = CaptureService(pasteboard: SystemPasteboard(), store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: Set(reglages.appsExclues),
-                                                       secretPattern: nil),
-                                 deviceID: Host.current().localizedName ?? "mac")
+                                 policy: CapturePolicy(blockedBundleIDs: Set(reglages.appsExclues)),
+                                 deviceID: Host.current().localizedName ?? "mac",
+                                 detecteur: DetecteurGitleaks(binaire: binaireGitleaks),
+                                 filtreSecretsActif: reglages.filtrerSecrets)
         // OCR à CHAUD : une image copiée pendant que l'app tourne est OCRisée aussitôt, en
         // tâche de fond, pour devenir cherchable sans attendre le rattrapage du prochain
         // démarrage. Même pipeline que `rattraperLOCR`, déclenché par la capture.
@@ -652,6 +661,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         partage.target = self
         partage.state = reglages.modePartageEcran ? .on : .off
         menu.addItem(partage)
+        let secrets = NSMenuItem(title: l10n("menu.filtrer_secrets"),
+                                 action: #selector(basculerLeFiltreDeSecrets), keyEquivalent: "")
+        secrets.target = self
+        secrets.state = reglages.filtrerSecrets ? .on : .off
+        menu.addItem(secrets)
 
         menu.addItem(.separator())
         // Le journal, à portée de clic : c'est lui qu'on ouvre quand « Cmd ne marche plus ».
@@ -695,6 +709,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mettreAJourLIndicateurDuModePartage()
         journal.info("barre", "mode partage d'écran "
             + "\(reglages.modePartageEcran ? "actif, barre muette" : "désactivé")")
+    }
+
+    /// Le même geste pour le menu de l'icône et pour l'engrenage du panneau : deux
+    /// copies divergeraient à la première évolution. Le service reçoit la valeur, pas
+    /// un redémarrage.
+    @objc private func basculerLeFiltreDeSecrets() {
+        reglages.filtrerSecrets.toggle()
+        rechercheModel.filtreSecrets = reglages.filtrerSecrets
+        capture.definirFiltreSecrets(reglages.filtrerSecrets)
+        journal.info("secrets", "filtre de secrets "
+            + "\(reglages.filtrerSecrets ? "ACTIF, les copies secrètes ne sont pas enregistrées" : "désactivé, tout est enregistré")")
     }
 
     @objc private func ouvrirLeDictionnaire() {
@@ -977,6 +1002,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.reglages.suggestionsHistorique.toggle()
             self.rechercheModel.sourceHistorique = self.reglages.suggestionsHistorique
         }
+        rechercheModel.onBasculerFiltreSecrets = { [weak self] in
+            self?.basculerLeFiltreDeSecrets()
+        }
         rechercheModel.onOuvrirDictionnaire = { [weak self] in
             guard let self else { return }
             self.barreDeFrappe.masquer()
@@ -1009,6 +1037,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rechercheModel.modePartage = reglages.modePartageEcran
         rechercheModel.sourceDictionnaire = reglages.suggestionsDictionnaire
         rechercheModel.sourceHistorique = reglages.suggestionsHistorique
+        rechercheModel.filtreSecrets = reglages.filtrerSecrets
 
         var vus = Set<String>()
         var apps: [AppExcluable] = []
@@ -1027,6 +1056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func appliquerReglages() {
         capture.definirBundlesExclus(Set(reglages.appsExclues))
+        capture.definirFiltreSecrets(reglages.filtrerSecrets)
         journal.info("reglages", "taille \(reglages.tailleHistorique), rétention \(reglages.retentionJours) j, "
             + "\(reglages.appsExclues.count) app(s) exclue(s), raccourci \(reglages.raccourci?.libelle ?? "non choisi")")
         journal.essayer("store", "purge par le nombre") { try store.purge(keeping: reglages.tailleHistorique) }

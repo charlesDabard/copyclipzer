@@ -544,8 +544,8 @@ check("une valeur négative est ramenée à zéro", retentionJoursBornee(-5) == 
 check("une valeur énorme est ramenée au plafond", retentionJoursBornee(100_000) == 3650)
 check("le plafond exact passe inchangé", retentionJoursBornee(3650) == 3650)
 
-section("Politique de capture", attendu: 13)
-let politique = CapturePolicy(blockedBundleIDs: ["com.1password.1password"], secretPattern: nil)
+section("Politique de capture", attendu: 10)
+let politique = CapturePolicy(blockedBundleIDs: ["com.1password.1password"])
 
 check("un mot de passe marqué ConcealedType n'entre JAMAIS en base",
       politique.decide(RawSnapshot(types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"],
@@ -605,23 +605,6 @@ check("un contenu confidentiel reste ignoré même avec une image et des fichier
                                    fileURLs: ["/tmp/a"],
                                    sourceBundleID: nil)) == .ignore("confidentiel"))
 
-let filtree = CapturePolicy(blockedBundleIDs: [], secretPattern: "^sk-[A-Za-z0-9]{8,}$")
-check("la règle d'expression régulière optionnelle attrape une clé d'API",
-      filtree.decide(RawSnapshot(types: ["public.utf8-plain-text"], text: "sk-abcdefgh12345",
-                                 rtf: nil, image: nil, fileURLs: [],
-                                 sourceBundleID: nil)) == .ignore("motif secret"))
-check("la même règle laisse passer un texte ordinaire",
-      filtree.decide(RawSnapshot(types: ["public.utf8-plain-text"], text: "bonjour", rtf: nil,
-                                 image: nil, fileURLs: [], sourceBundleID: nil)) == .keep(.text))
-
-// Hors brief : `text` est optionnel, donc une image copiée sans texte traverse la règle
-// d'expression régulière avec un `text` nil. Chemin de code réel, jamais couvert par le
-// brief, qui ne pose le motif que sur des instantanés textuels.
-check("la règle d'expression régulière ne touche pas une image sans texte",
-      filtree.decide(RawSnapshot(types: ["public.png"], text: nil, rtf: nil,
-                                 image: Data([1, 2]), fileURLs: [],
-                                 sourceBundleID: nil)) == .keep(.image))
-
 section("Service de capture", attendu: 18)
 
 /// Presse-papiers de test. `poser` incrémente le compteur comme le fait le vrai
@@ -655,7 +638,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
 
     check("sans changement, rien n'est capturé", service.poll() == false)
@@ -733,7 +716,7 @@ do {
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(
         pasteboard: faux, store: store,
-        policy: CapturePolicy(blockedBundleIDs: ["com.apple.keychainaccess"], secretPattern: nil),
+        policy: CapturePolicy(blockedBundleIDs: ["com.apple.keychainaccess"]),
         deviceID: "macA"
     )
 
@@ -767,7 +750,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
     var idRecu: String?
     var octetsRecus: Data?
@@ -801,7 +784,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
 
     faux.poser(RawSnapshot(types: ["public.utf8-plain-text"], text: "dictée", rtf: nil,
@@ -851,7 +834,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
 
     faux.poser(RawSnapshot(types: ["public.html", "public.utf8-plain-text"], text: "",
@@ -912,7 +895,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
 
     // Ce que ferait `coller` : écrire, puis déclarer le compteur obtenu comme nôtre.
@@ -4025,7 +4008,7 @@ do {
     let faux = FauxPresse()
     let store = try Store(path: makeSandbox() + "/db.sqlite")
     let service = CaptureService(pasteboard: faux, store: store,
-                                 policy: CapturePolicy(blockedBundleIDs: [], secretPattern: nil),
+                                 policy: CapturePolicy(blockedBundleIDs: []),
                                  deviceID: "macA")
     let icone = Data(repeating: 7, count: 4096) // la même icône Finder pour deux fichiers
     func fichier(_ chemin: String) -> RawSnapshot {
@@ -4672,6 +4655,151 @@ do {
     check("une recherche par le texte trouve l'entrée", parTexte.first?.id == "dico:d1")
     check("le plafond est respecté",
           lignesDictionnaire(entrees: dico, recherche: "", plafond: 1).count == 1)
+}
+
+section("Gitleaks · rapport JSON", attendu: 5)
+check("un RuleID est extrait du rapport",
+      DetecteurGitleaks.resultat(
+          code: 1,
+          sortie: #"[{"RuleID":"aws-access-token","Description":"clé AWS"}]"#
+      ) == .trouve(regle: "aws-access-token"))
+check("un tableau vide est propre",
+      DetecteurGitleaks.resultat(code: 0, sortie: "[]") == .propre)
+check("une sortie vide avec le code 0 est propre",
+      DetecteurGitleaks.resultat(code: 0, sortie: "") == .propre)
+check("une sortie illisible avec le code 1 est indisponible",
+      DetecteurGitleaks.resultat(code: 1, sortie: "pas du JSON")
+          == .indisponible("rapport gitleaks illisible"))
+check("un code inattendu est indisponible",
+      DetecteurGitleaks.resultat(code: 2, sortie: "")
+          == .indisponible("gitleaks a rendu le code 2"))
+
+section("Filtre de secrets · capture", attendu: 13)
+do {
+    final class FauxAnalyseur: AnalyseurDeSecrets {
+        var regle: String?
+        var indisponible: String?
+        var textes: [String] = []
+        func analyser(_ texte: String, terminer: @escaping (ResultatSecret) -> Void) {
+            textes.append(texte)
+            if let indisponible { terminer(.indisponible(indisponible)) }
+            else if let regle { terminer(.trouve(regle: regle)) }
+            else { terminer(.propre) }
+        }
+    }
+
+    let faux = FauxPresse()
+    let store = try Store(path: makeSandbox() + "/db.sqlite")
+    let analyseur = FauxAnalyseur()
+    analyseur.regle = "aws-access-token"
+    let service = CaptureService(pasteboard: faux, store: store,
+                                 policy: CapturePolicy(blockedBundleIDs: []),
+                                 deviceID: "macA", detecteur: analyseur,
+                                 filtreSecretsActif: true)
+
+    let cleAWS = "AKIAZ7Q2XWPN4RTY6LMN"
+    faux.poser(RawSnapshot(types: ["public.utf8-plain-text"], text: "ma clé \(cleAWS)", rtf: nil,
+                           image: nil, fileURLs: [], sourceBundleID: "com.apple.Terminal"))
+    check("une clé détectée n'est pas enregistrée", service.poll() == false)
+    let apresSecret = try store.count()
+    check("la base reste vide après une clé", apresSecret == 0, "obtenu \(apresSecret)")
+    check("le moteur a reçu le texte copié", analyseur.textes.last == "ma clé \(cleAWS)")
+
+    analyseur.regle = nil
+    faux.poser(RawSnapshot(types: ["public.utf8-plain-text"], text: "bonjour", rtf: nil,
+                           image: nil, fileURLs: [], sourceBundleID: nil))
+    check("un texte propre est enregistré", service.poll() == true)
+    let apresPropre = try store.count()
+    check("le texte propre est en base", apresPropre == 1, "obtenu \(apresPropre)")
+
+    analyseur.regle = "github-pat"
+    service.definirFiltreSecrets(false)
+    faux.poser(RawSnapshot(types: ["public.utf8-plain-text"],
+                           text: "ghp_9fK2mQ7pR4sT8vX1zB3nC5dL6gH0jW2aE4yU", rtf: nil,
+                           image: nil, fileURLs: [], sourceBundleID: nil))
+    check("filtre coupé, la clé entre", service.poll() == true)
+    let apresCoupe = try store.count()
+    check("la clé de l'interrupteur coupé est en base", apresCoupe == 2, "obtenu \(apresCoupe)")
+    service.definirFiltreSecrets(true)
+
+    // RTF sans texte brut : le type retenu est `.rtf`, et `searchText` n'aurait rien
+    // porté. Le RTF est décodé pour l'analyse, sinon une clé collée depuis une app
+    // riche passerait par cette porte.
+    faux.poser(RawSnapshot(types: ["public.rtf"], text: nil,
+                           rtf: Data("{\\rtf1 \(cleAWS)}".utf8), image: nil,
+                           fileURLs: [], sourceBundleID: nil))
+    check("un RTF sans texte brut est analysé", service.poll() == false)
+    let apresRTF = try store.count()
+    check("le RTF secret n'est pas en base", apresRTF == 2, "obtenu \(apresRTF)")
+
+    // Image accompagnée d'un texte : le type retenu est `.image`, mais `searchText`
+    // écrirait le texte. Sans cette vérification, une image copiée depuis un navigateur
+    // ferait entrer la clé par la petite porte.
+    faux.poser(RawSnapshot(types: ["public.png"], text: "clé \(cleAWS)",
+                           rtf: nil, image: Data([0x89, 0x50]), fileURLs: [],
+                           sourceBundleID: nil))
+    check("une image qui porte un texte secret est refusée", service.poll() == false)
+    let apresImage = try store.count()
+    check("l'image au texte secret n'est pas en base", apresImage == 2, "obtenu \(apresImage)")
+
+    analyseur.regle = nil
+    analyseur.indisponible = "binaire absent"
+    faux.poser(RawSnapshot(types: ["public.utf8-plain-text"], text: "copie pendant une panne",
+                           rtf: nil, image: nil, fileURLs: [], sourceBundleID: nil))
+    check("une panne du moteur conserve la copie", service.poll() == true)
+    let apresPanne = try store.count()
+    check("la copie de la panne est en base", apresPanne == 3, "obtenu \(apresPanne)")
+} catch {
+    echec("Filtre de secrets · capture", "\(error)")
+}
+
+section("Filtre de secrets · moteur différé", attendu: 3)
+do {
+    // Moteur DIFFÉRÉ, comme le vrai : `poll()` rend la main avant l'analyse et c'est
+    // le rappel qui décide. Un test synchrone seul ne prouverait pas que le rappel
+    // tardif n'insère pas une clé déjà refusée.
+    final class FauxAnalyseurDiffere: AnalyseurDeSecrets {
+        var terminer: ((ResultatSecret) -> Void)?
+        func analyser(_ texte: String, terminer: @escaping (ResultatSecret) -> Void) {
+            self.terminer = terminer
+        }
+    }
+
+    let faux = FauxPresse()
+    let store = try Store(path: makeSandbox() + "/db.sqlite")
+    let differe = FauxAnalyseurDiffere()
+    let service = CaptureService(pasteboard: faux, store: store,
+                                 policy: CapturePolicy(blockedBundleIDs: []),
+                                 deviceID: "macA", detecteur: differe,
+                                 filtreSecretsActif: true)
+    faux.poser(RawSnapshot(types: ["public.utf8-plain-text"], text: "AKIAZ7Q2XWPN4RTY6LMN",
+                           rtf: nil, image: nil, fileURLs: [], sourceBundleID: nil))
+    check("un moteur différé rend la main sans insérer", service.poll() == false)
+    let avantRappel = try store.count()
+    check("rien n'est en base avant le rappel", avantRappel == 0, "obtenu \(avantRappel)")
+    differe.terminer?(.trouve(regle: "aws-access-token"))
+    let apresRappel = try store.count()
+    check("le rappel tardif d'un secret n'insère rien", apresRappel == 0, "obtenu \(apresRappel)")
+} catch {
+    echec("Filtre de secrets · moteur différé", "\(error)")
+}
+
+// Le binaire du système n'existe pas sur un runner CI : la section est alors vide et
+// le compte attendu vaut 0, ce que `verifierLesSections` accepte explicitement.
+let binaireGitleaksTest = LocalisationGitleaks.binaireDuSysteme()
+section("Gitleaks · moteur réel", attendu: binaireGitleaksTest == nil ? 0 : 3)
+if let binaire = binaireGitleaksTest {
+    check("une clé AWS est détectée par le vrai moteur",
+          DetecteurGitleaks.executer(binaire: binaire,
+                                     texte: "AKIAZ7Q2XWPN4RTY6LMN")
+              == .trouve(regle: "aws-access-token"))
+    check("un texte ordinaire reste propre avec le vrai moteur",
+          DetecteurGitleaks.executer(binaire: binaire,
+                                     texte: "bonjour tout le monde") == .propre)
+    check("un jeton GitHub est détecté par le vrai moteur",
+          DetecteurGitleaks.executer(binaire: binaire,
+                                     texte: "ghp_9fK2mQ7pR4sT8vX1zB3nC5dL6gH0jW2aE4yU")
+              == .trouve(regle: "github-pat"))
 }
 
 verifierLesSections()

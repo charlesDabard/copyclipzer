@@ -18,6 +18,8 @@ Limite connue : sans Developer ID, une version publiée est signée par le certi
 
 ## Publier une version (mainteneur)
 
+Le build exige [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`, ou `GITLEAKS_BIN=/chemin/vers/gitleaks`) : `build.sh` le copie dans `Contents/Resources/gitleaks` et inscrit sa version dans `gitleaks-version.txt`. Sans lui, le script s'arrête au lieu de livrer une app qui prétendrait filtrer les secrets sans moteur.
+
 1. Depuis `main` à jour et propre : `./publier-version.sh X.Y.Z`. Le script fixe `CFBundleShortVersionString` et incrémente `CFBundleVersion` (c'est lui que Sparkle compare, il doit grandir à chaque version), construit l'app, refuse une app qui ne serait pas signée « Copyclipzer Local », puis prépare dans `dist/vX.Y.Z/` l'archive, les notes de version (sujets de commit depuis le tag précédent) et `appcast.xml` signé EdDSA.
 2. Commiter `Resources/Info.plist` (`chore(release): version X.Y.Z`), ouvrir la PR, la fusionner.
 3. Publier la release avec la commande `gh release create` affichée par le script. Elle attache l'archive ET `appcast.xml` : une release sans appcast rend toutes les mises à jour invisibles, puisque « latest » n'en porte plus.

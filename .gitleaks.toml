@@ -1,0 +1,17 @@
+# Configuration du scan du DÉPÔT, pas du moteur embarqué de l'application.
+#
+# L'app lance gitleaks avec sa configuration compilée, dans un dossier temporaire :
+# ce fichier ne change donc rien à ce qu'elle détecte. Il sert uniquement à ce que
+# `gitleaks detect` ne prenne pas les vecteurs de test pour des fuites réelles.
+#
+# Les deux chaînes ci-dessous sont des clés FACTICES, écrites pour les tests et la
+# vérification manuelle. Elles doivent rester détectables par le moteur de l'app.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "vecteurs de test Copyclipzer"
+regexes = [
+  '''AKIAZ7Q2XWPN4RTY6LMN''',
+  '''ghp_9fK2mQ7pR4sT8vX1zB3nC5dL6gH0jW2aE4yU''',
+]
