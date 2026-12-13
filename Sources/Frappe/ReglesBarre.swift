@@ -79,3 +79,23 @@ func doitAccepterTab(_ touche: ToucheFrappee,
     guard !commande, !controle, !option, !majuscule else { return false }
     return barreVisible && aDesSuggestions
 }
+
+/// Combien de caractères effacer avant d'insérer la suggestion, ou `nil` si le champ
+/// ne correspond plus assez au tampon pour qu'on ait le droit de toucher à son texte.
+///
+/// `champ` est le fragment qui précède le curseur, lu par l'accessibilité. Il peut
+/// être `nil` (l'application ne publie rien) : on retombe alors sur le tampon, tenu
+/// par les frappes de l'utilisateur. S'il est plus long que le tampon mais finit par
+/// lui, on n'efface QUE la partie suivie : c'est le cas d'une plage AX en retard, qui
+/// incluait un caractère de plus. Un fragment qui ne finit pas par le tampon reste un
+/// refus : le curseur a bougé sans qu'on le voie.
+func longueurARemplacer(champ: String?, tampon: String) -> Int? {
+    guard !tampon.isEmpty else { return nil }
+    guard let champ else { return tampon.count }
+    guard !champ.isEmpty else { return nil }
+    let cleDuChamp = cleDeRecherche(champ)
+    let cleDuTampon = cleDeRecherche(tampon)
+    if cleDuChamp == cleDuTampon { return champ.count }
+    if cleDuChamp.hasSuffix(cleDuTampon) { return tampon.count }
+    return nil
+}

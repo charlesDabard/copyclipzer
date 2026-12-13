@@ -4609,6 +4609,24 @@ do {
     check("un préfixe vide ne rend rien", vide.isEmpty)
 }
 
+section("Barre · longueur à remplacer", attendu: 7)
+do {
+    check("le cas exact rend la longueur du champ",
+          longueurARemplacer(champ: "adr", tampon: "adr") == 3)
+    check("la casse et les accents ne changent pas la longueur du champ",
+          longueurARemplacer(champ: "Adr", tampon: "adr") == 3)
+    check("un champ plus long qui finit par le tampon n'efface que le tampon",
+          longueurARemplacer(champ: "xyzadr", tampon: "adr") == 3)
+    check("un champ qui ne finit pas par le tampon est refusé",
+          longueurARemplacer(champ: "adresse", tampon: "adr") == nil)
+    check("sans accessibilité, le tampon fait foi",
+          longueurARemplacer(champ: nil, tampon: "adr") == 3)
+    check("un champ vide est refusé",
+          longueurARemplacer(champ: "", tampon: "adr") == nil)
+    check("un tampon vide est refusé",
+          longueurARemplacer(champ: "adr", tampon: "") == nil)
+}
+
 verifierLesSections()
 print("\nrésultat : \(passed) ok, \(failures) échec(s)")
 nettoyerLesSandboxes()
