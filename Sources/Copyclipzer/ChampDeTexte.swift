@@ -1,20 +1,38 @@
 import ApplicationServices
 import Foundation
 
+/// L'état du champ focalisé : son rôle AX et le mot qui précède le curseur. Les deux
+/// se lisent sur le MÊME élément, pour ne pas payer deux recherches de focus.
+struct EtatDuChamp {
+    let role: String?
+    let fragment: String?
+}
+
 /// Lecture, par l'API d'accessibilité, du champ qui a le focus.
 ///
-/// La barre de frappe s'en sert pour deux choses, et jamais pour lire au-delà du
+/// La barre de frappe s'en sert pour trois choses, et jamais pour lire au-delà du
 /// strict nécessaire :
 ///
 /// 1. refuser les champs qui ne sont pas du texte (bouton, liste, mot de passe) ;
-/// 2. connaître le mot exact qui précède le curseur au moment d'insérer, pour ne
-///    jamais effacer autre chose que ce que l'on a proposé.
+/// 2. connaître le mot réel qui précède le curseur, pour que les lettres déjà
+///    présentes dans le champ comptent autant que celles qu'on vient de taper ;
+/// 3. vérifier ce même mot au moment d'insérer.
 ///
 /// Les appels peuvent coûter des dizaines de millisecondes dans un navigateur : ils
 /// partent donc d'une file de fond, avec un délai de garde, et jamais du callback du
 /// tap clavier. Un `nil` n'est pas une erreur : beaucoup d'applications n'exposent
 /// pas leur champ, et l'assemblage retombe alors sur le tampon de frappe.
 enum ChampDeTexte {
+    /// Le rôle AX et le fragment avant le curseur, en une seule lecture.
+    static func etatDuChampFocalise() -> EtatDuChamp {
+        guard let element = elementFocalise() else {
+            return EtatDuChamp(role: nil, fragment: nil)
+        }
+        AXUIElementSetMessagingTimeout(element, 0.25)
+        let role = valeurDeLElement(element, kAXRoleAttribute) as? String
+        return EtatDuChamp(role: role, fragment: dernierFragmentDeLElement(element))
+    }
+
     /// Le rôle AX du champ focalisé, ou `nil` quand l'application ne le publie pas.
     static func roleDuChampFocalise() -> String? {
         guard let element = elementFocalise() else { return nil }
@@ -29,6 +47,12 @@ enum ChampDeTexte {
     static func dernierFragmentAvantLeCurseur(longueurMax: Int = 80) -> String? {
         guard let element = elementFocalise() else { return nil }
         AXUIElementSetMessagingTimeout(element, 0.25)
+        return dernierFragmentDeLElement(element, longueurMax: longueurMax)
+    }
+
+    private static func dernierFragmentDeLElement(_ element: AXUIElement,
+                                                  longueurMax: Int = 80) -> String?
+    {
         guard let plage = plageDeSelection(element) else { return nil }
         let fin = plage.location
         guard fin > 0 else { return "" }
