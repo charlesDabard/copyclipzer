@@ -240,12 +240,13 @@ final class BarreDeFrappeControleur {
             DispatchQueue.main.async {
                 guard let self, self.generationDuMot == jeton else { return }
                 // La règle de remplacement vit dans `ReglesBarre.swift`, pure et
-                // testée : égalité, suffixe plus long, absence d'AX ou refus.
-                guard let longueur = longueurARemplacer(champ: reel, tampon: mot) else {
-                    journal.alerte("barre", "mot du champ différent du tampon dans "
-                        + "\(Paster.appDeDevant()) (champ \(reel?.count ?? -1) caractères, "
-                        + "tampon \(mot.count)), insertion annulée")
-                    return
+                // testée : correspondance exacte, ou repli sur le tampon quand
+                // l'accessibilité publie autre chose (terminal, plage en retard).
+                guard let longueur = longueurARemplacer(champ: reel, tampon: mot) else { return }
+                if let reel, !reel.isEmpty, cleDeRecherche(reel) != cleDeRecherche(mot) {
+                    journal.alerte("barre", "champ différent du tampon dans "
+                        + "\(Paster.appDeDevant()) (champ \(reel.count) caractères, "
+                        + "tampon \(mot.count)), repli sur le tampon")
                 }
                 self.tampon.reinitialiser()
                 self.generationDuMot += 1

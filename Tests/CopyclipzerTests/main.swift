@@ -4514,8 +4514,8 @@ do {
     check("notre propre application est refusée", !autorisee(notreApp: true))
     check("une application exclue est refusée", !autorisee(exclues: ["com.apple.TextEdit"]))
     check("un terminal est refusé", !autorisee(app: "com.apple.Terminal"))
-    check("cmux est refusé, son Tab fait la complétion du shell",
-          !autorisee(app: "com.cmuxterm.app"))
+    check("cmux est autorisé, c'est l'interface où Charles écrit",
+          autorisee(app: "com.cmuxterm.app"))
     check("la saisie sécurisée est refusée", !autorisee(securisee: true))
     check("un champ non textuel est refusé", !autorisee(role: "AXButton"))
 
@@ -4617,12 +4617,12 @@ do {
           longueurARemplacer(champ: "Adr", tampon: "adr") == 3)
     check("un champ plus long qui finit par le tampon n'efface que le tampon",
           longueurARemplacer(champ: "xyzadr", tampon: "adr") == 3)
-    check("un champ qui ne finit pas par le tampon est refusé",
-          longueurARemplacer(champ: "adresse", tampon: "adr") == nil)
+    check("un champ différent fait foi au tampon",
+          longueurARemplacer(champ: "adresse", tampon: "adr") == 3)
     check("sans accessibilité, le tampon fait foi",
           longueurARemplacer(champ: nil, tampon: "adr") == 3)
-    check("un champ vide est refusé",
-          longueurARemplacer(champ: "", tampon: "adr") == nil)
+    check("un champ vide fait foi au tampon",
+          longueurARemplacer(champ: "", tampon: "adr") == 3)
     check("un tampon vide est refusé",
           longueurARemplacer(champ: "adr", tampon: "") == nil)
 }
