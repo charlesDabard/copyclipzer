@@ -31,15 +31,16 @@ final class Store {
             try db.run("""
                        INSERT INTO item (id, createdAt, modifiedAt, deviceID, kind, title,
                                          searchText, contentHash, byteSize, sourceBundleID,
-                                         pinned, isRemote, thumb)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                         pinned, isRemote, thumb, searchNormalise)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        """,
                        [.text(item.id), .double(item.createdAt), .double(item.modifiedAt),
                         .text(item.deviceID), .text(item.kind.rawValue), .text(item.title),
                         .text(item.searchText), .text(item.contentHash), .int(Int64(item.byteSize)),
                         item.sourceBundleID.map { SQLValue.text($0) } ?? .null,
                         .int(item.pinned ? 1 : 0), .int(item.isRemote ? 1 : 0),
-                        item.thumb.map { SQLValue.blob($0) } ?? .null])
+                        item.thumb.map { SQLValue.blob($0) } ?? .null,
+                        .text(cleDeFrappe(item.title + " " + item.searchText))])
             var blob: SQLValue = .null
             var chemin: SQLValue = .null
             if let payload {
@@ -193,8 +194,8 @@ final class Store {
     /// table virtuelle. `ocrFait` passe à 1 même quand `texte` est vide, précisément
     /// pour que le rattrapage ne revienne pas sur une image où l'OCR n'a rien trouvé.
     func definirTexteRecherche(_ id: String, _ texte: String) throws {
-        try db.run("UPDATE item SET searchText = ?, ocrFait = 1 WHERE id = ?",
-                   [.text(texte), .text(id)])
+        try db.run("UPDATE item SET searchText = ?, searchNormalise = ?, ocrFait = 1 WHERE id = ?",
+                   [.text(texte), .text(cleDeFrappe(texte)), .text(id)])
     }
 
     /// Les entrées image qui ne sont pas encore passées à l'OCR.
@@ -310,29 +311,21 @@ final class Store {
 
     /// Les candidats de l'historique pour la barre de frappe.
     ///
-    /// La barre a besoin de PRÉFIXES, pas de la recherche plein texte du panneau : on
-    /// interroge donc d'abord `LIKE 'mot%'`, qui lit la colonne telle quelle, puis on
-    /// complète avec FTS pour retrouver les accents (« ecole » trouve « école ») sans
-    /// imposer le trigramme aux mots d'une ou deux lettres.
+    /// La barre cherche des PRÉFIXES, casse et accents ignorés. La colonne
+    /// `searchNormalise`, remplie à l'insertion et à l'OCR, porte cette forme : la
+    /// requête est donc un simple `LIKE 'préfixe%'`, sans FTS et sans replier chaque
+    /// titre en Swift à chaque frappe.
     func candidatsDeFrappe(pour prefixe: String, limit: Int) throws -> [ClipItem] {
-        let p = prefixe.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p = cleDeFrappe(prefixe.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !p.isEmpty, limit > 0 else { return [] }
         let motif = p.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_") + "%"
-        var resultats = try db.query("""
+        return try db.query("""
         SELECT * FROM item
-        WHERE title LIKE ? ESCAPE '\\' OR searchText LIKE ? ESCAPE '\\'
+        WHERE searchNormalise LIKE ? ESCAPE '\\'
         ORDER BY createdAt DESC LIMIT ?
-        """, [.text(motif), .text(motif), .int(Int64(limit))]).compactMap(Store.decode)
-        if p.count >= 3 {
-            let pleinTexte = try search(p, limit: limit)
-            var vus = Set(resultats.map(\.id))
-            for entree in pleinTexte where vus.insert(entree.id).inserted {
-                resultats.append(entree)
-            }
-        }
-        return resultats
+        """, [.text(motif), .int(Int64(limit))]).compactMap(Store.decode)
     }
 
     // MARK: - Dictionnaire personnel

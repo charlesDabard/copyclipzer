@@ -136,8 +136,8 @@ do {
           db.userVersion == Schema.currentVersion,
           "obtenu \(db.userVersion) pour \(Schema.currentVersion) attendus")
     // En clair, et pas seulement comparée à `currentVersion` : une base neuve doit
-    // sortir en 5, sinon les migrations v4 et v5 n'ont pas tourné.
-    check("une base neuve est en user_version 5", db.userVersion == 5,
+    // sortir en 6, sinon les migrations v4, v5 et v6 n'ont pas tourné.
+    check("une base neuve est en user_version 6", db.userVersion == 6,
           "obtenu \(db.userVersion)")
 
     // La v3 pose le suivi de l'OCR. On lit la FORME que SQLite rend, pas l'intention :
@@ -162,13 +162,9 @@ do {
     check("la table payload existe", tables.contains("payload"))
     check("l'index plein texte existe", tables.contains("item_fts"))
     check("la table dictionnaire existe", tables.contains("dictionnaire"))
-    let sqlFts = try db.query("SELECT sql FROM sqlite_master WHERE name = 'item_fts'").first?["sql"]
-    if case let .text(sql)? = sqlFts {
-        check("l'index plein texte ignore les accents",
-              sql.contains("remove_diacritics 1"), "obtenu \(sql)")
-    } else {
-        check("l'index plein texte ignore les accents", false, "SQL de item_fts illisible")
-    }
+    check("l'historique porte la colonne de recherche repliée",
+          colonnes.contains { $0["name"] == .text("searchNormalise") },
+          "colonnes : \(colonnes.compactMap { $0["name"] })")
 
     // Sans les trois déclencheurs, l'index plein texte reste vide en silence : la
     // recherche de la tâche 5 ne rendrait rien, et aucune erreur ne l'expliquerait.
@@ -2809,9 +2805,9 @@ do {
     // lèverait « duplicate column name ». Depuis la v3, la forme v1 n'a ni l'une ni
     // l'autre de ces deux colonnes ajoutées après coup.
     try ancienne.exec("ALTER TABLE item DROP COLUMN ocrFait")
-    // La table du dictionnaire est née en v4 : la laisser ferait échouer la v4 au
-    // rejeu (« table dictionnaire already exists »), ce qui n'est pas la panne qu'on
-    // mesure ici. Une base de forme v1 n'en a pas.
+    // La colonne de recherche repliée est née en v5 : la laisser ferait échouer la v5
+    // au rejeu (« duplicate column name »), et la table du dictionnaire est née en v4.
+    try ancienne.exec("ALTER TABLE item DROP COLUMN searchNormalise")
     try ancienne.exec("DROP TABLE dictionnaire")
     ancienne.userVersion = 1
     try ancienne.run("""
@@ -2833,12 +2829,14 @@ do {
     check("migrer une seconde fois ne rejoue pas l'ajout de colonne",
           ancienne.userVersion == Schema.currentVersion,
           "un ALTER TABLE rejoué lèverait « duplicate column name »")
-    // La v5 recrée l'index plein texte puis le reconstruit. Sans ce `rebuild`, la
-    // table serait vide et plus aucune entrée d'avant la migration ne se retrouverait :
-    // la panne serait silencieuse jusqu'à la première recherche.
-    let retrouvees = try ancienne.query("SELECT rowid FROM item_fts WHERE item_fts MATCH 'avant'")
-    check("le reconstruit de l'index retrouve les entrées d'avant la migration",
-          !retrouvees.isEmpty, "obtenu \(retrouvees.count) ligne(s)")
+    // La v5 ajoute la colonne de recherche repliée et remplit l'historique existant.
+    // Sans ce remplissage, une entrée d'avant la migration ne se retrouverait plus par
+    // la barre de frappe, et la panne serait silencieuse jusqu'à la première recherche.
+    let normalise = try ancienne.query("SELECT searchNormalise FROM item WHERE id = 'vieux'")
+        .first?["searchNormalise"]
+    check("la migration remplit la recherche repliée de l'historique existant",
+          normalise == .text(cleDeFrappe("avant migration avant migration")),
+          "obtenu \(String(describing: normalise))")
 
     // La vignette doit atteindre la LIGNE, sinon tout ce qui précède ne remplit qu'une
     // colonne que personne ne dessine.

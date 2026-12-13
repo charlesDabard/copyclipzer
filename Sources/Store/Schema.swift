@@ -3,7 +3,7 @@ import Foundation
 /// Migrations par `PRAGMA user_version`, la convention relevée dans Deck.
 /// Chaque version est une fonction qui ne s'applique qu'une fois, dans l'ordre.
 enum Schema {
-    static let currentVersion: Int32 = 5
+    static let currentVersion: Int32 = 6
 
     static func migrate(_ db: Database) throws {
         if db.userVersion < 1 {
@@ -25,6 +25,10 @@ enum Schema {
         if db.userVersion < 5 {
             try db.transaction { try v5(db) }
             db.userVersion = 5
+        }
+        if db.userVersion < 6 {
+            try db.transaction { try v6(db) }
+            db.userVersion = 6
         }
     }
 
@@ -49,28 +53,60 @@ enum Schema {
         """)
     }
 
-    /// L'index plein texte réapprend à ignorer les accents.
+    /// La colonne de recherche repliée, pour la barre de frappe.
     ///
-    /// Le tokenizer `trigram` de la v1 replie la casse mais PAS les accents : taper
-    /// « ecole » ne trouvait pas « École », ni dans le panneau ni dans la barre de
-    /// frappe. Le corriger au moment de la requête aurait demandé de replier chaque
-    /// titre en Swift, donc de lire tout l'historique à chaque frappe. Une seule
-    /// migration, un seul reconstruit, et les deux surfaces en héritent.
+    /// Le tokenizer `trigram` de SQLite ne sait pas ignorer les accents : « ecole » ne
+    /// trouve pas « École ». L'option `remove_diacritics` du tokenizer n'existe pas dans
+    /// la SQLite livrée avec macOS 15, et l'application vise macOS 13 : s'appuyer dessus
+    /// ferait échouer la migration à l'ouverture de la base, mesuré en CI le 2026-12-13.
     ///
-    /// `remove_diacritics 1` est une option du tokenizer trigramme, vérifiée sur la
-    /// SQLite système avant d'être posée ici. Le `rebuild` réindexe l'historique déjà
-    /// présent ; sans lui, la nouvelle table resterait vide et la recherche ne
-    /// trouverait plus rien jusqu'à la prochaine copie de chaque entrée.
+    /// On stocke donc à côté de chaque entrée son titre et son texte repliés (casse et
+    /// accents), et la barre interroge cette colonne en préfixe. Elle est remplie ici
+    /// pour tout l'historique existant, puis à chaque insertion et à chaque OCR. Le FTS
+    /// du panneau garde son tokenizer d'origine, inchangé.
     static func v5(_ db: Database) throws {
-        try db.exec("""
-        DROP TABLE item_fts;
-        CREATE VIRTUAL TABLE item_fts USING fts5(
-          title, searchText,
-          content='item', content_rowid='rowid',
-          tokenize='trigram remove_diacritics 1'
-        );
-        INSERT INTO item_fts(item_fts) VALUES('rebuild');
+        try db.exec("ALTER TABLE item ADD COLUMN searchNormalise TEXT")
+        try remplirLaRechercheRepliee(db)
+    }
+
+    /// Réparation d'une base restée en v5 sans la colonne.
+    ///
+    /// La v5 a d'abord été essayée localement sous une autre forme, qui ajoutait une
+    /// option de tokenizer absente de la SQLite de macOS 15 : la base de développement
+    /// est donc en v5, avec l'index recréé mais sans `searchNormalise`. Une version
+    /// publiée ne doit jamais laisser une telle base en plan, même si elle n'existe que
+    /// sur ce Mac. Cette v6 rend la migration idempotente : elle ajoute la colonne si
+    /// elle manque et remplit les lignes qui n'ont pas encore leur forme repliée.
+    /// Une base neuve passe par la v5 puis ne trouve rien à faire ici.
+    static func v6(_ db: Database) throws {
+        let colonnes = try nomsDeColonnes(db, table: "item")
+        if !colonnes.contains("searchNormalise") {
+            try db.exec("ALTER TABLE item ADD COLUMN searchNormalise TEXT")
+        }
+        try remplirLaRechercheRepliee(db)
+    }
+
+    private static func remplirLaRechercheRepliee(_ db: Database) throws {
+        let lignes = try db.query("""
+        SELECT id, title, searchText FROM item WHERE searchNormalise IS NULL
         """)
+        for ligne in lignes {
+            guard case let .text(id)? = ligne["id"] else { continue }
+            func texte(_ cle: String) -> String {
+                if case let .text(valeur)? = ligne[cle] { return valeur }
+                return ""
+            }
+            try db.run("UPDATE item SET searchNormalise = ? WHERE id = ?",
+                       [.text(cleDeFrappe(texte("title") + " " + texte("searchText"))),
+                        .text(id)])
+        }
+    }
+
+    private static func nomsDeColonnes(_ db: Database, table: String) throws -> [String] {
+        try db.query("PRAGMA table_info(\(table))").compactMap { ligne -> String? in
+            if case let .text(nom)? = ligne["name"] { return nom }
+            return nil
+        }
     }
 
     /// Le marqueur du passage à l'OCR, pour les entrées image.
