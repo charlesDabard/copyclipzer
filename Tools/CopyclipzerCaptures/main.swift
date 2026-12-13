@@ -204,31 +204,28 @@ func hoteApercu(_ item: ClipItem) -> NSView {
     return hote
 }
 
-/// La barre de frappe, avec et sans correspondance. Le mot et les suggestions sont
-/// donnés à la main : la vue ne décide rien, et c'est justement ce qu'on veut vérifier
-/// à l'œil, la largeur, la troncature et la hiérarchie des deux sources.
-func hoteBarre(avecSuggestions: Bool) -> NSView {
-    let modele = BarreDeFrappeModel()
-    modele.mot = "adresse"
-    if avecSuggestions {
-        let dictionnaire = [
-            DictionnaireEntree(id: "dico", motCle: "adresse",
-                               texte: "12 rue des Lilas, 75000 Paris", createdAt: 0, modifiedAt: 0),
-        ]
-        let historique = [
-            entree(kind: .text, titre: "adresse de la mairie",
-                   texte: "adresse de la mairie", taille: 20),
-            entree(kind: .text, titre: "adresse postale ancienne",
-                   texte: "adresse postale ancienne", taille: 24),
-        ]
-        modele.suggestions = suggestionsDeFrappe(mot: modele.mot,
-                                                 dictionnaire: dictionnaire,
-                                                 historique: historique,
-                                                 proposerDictionnaire: true,
-                                                 proposerHistorique: true)
-    }
-    let hote = NSHostingView(rootView: BarreDeFrappeView(model: modele))
-    hote.frame = NSRect(origin: .zero, size: NSSize(width: 668, height: 72))
+/// La liste de frappe : la même `RechercheView` que le panneau fn+Maj, en mode sans
+/// pied, avec un mot et des lignes donnés à la main. Sert à vérifier à l'œil la place
+/// de l'en-tête, la sélection et la hiérarchie dictionnaire puis historique.
+func hoteListeDeFrappe() -> NSView {
+    let modele = RechercheModel()
+    modele.modeFrappe = true
+    modele.requete = "adr"
+    let dictionnaire = [
+        DictionnaireEntree(id: "dico", motCle: "adresse",
+                           texte: "12 rue des Lilas, 75000 Paris", createdAt: 0, modifiedAt: 0),
+    ]
+    let historique = [
+        entree(kind: .text, titre: "adresse de la mairie",
+               texte: "adresse de la mairie", taille: 20),
+        entree(kind: .text, titre: "adresse postale ancienne",
+               texte: "adresse postale ancienne", taille: 24),
+    ]
+    modele.lignes = lignesDictionnaire(entrees: dictionnaire, recherche: modele.requete,
+                                       plafond: 10)
+        + elementsDuMenu(entrees: historique, recherche: modele.requete)
+    let hote = NSHostingView(rootView: RechercheView(model: modele))
+    hote.frame = NSRect(origin: .zero, size: hote.fittingSize)
     return hote
 }
 
@@ -380,9 +377,7 @@ for (nom, apparence, fond) in apparences {
     rendre(hoteChoixRaccourci(), vers: "2026-11-08-choix-raccourci-\(nom)",
            apparence: apparence, fond: fond)
     rendre(hoteOverlay(), vers: "2026-09-01-overlay-\(nom)", apparence: apparence, fond: fond)
-    rendre(hoteBarre(avecSuggestions: true), vers: "2026-12-13-barre-\(nom)",
-           apparence: apparence, fond: fond)
-    rendre(hoteBarre(avecSuggestions: false), vers: "2026-12-13-barre-vide-\(nom)",
+    rendre(hoteListeDeFrappe(), vers: "2026-12-13-liste-frappe-\(nom)",
            apparence: apparence, fond: fond)
     rendre(hoteApercu(entrees[1]), vers: "2026-09-01-apercu-image-\(nom)",
            apparence: apparence, fond: fond)

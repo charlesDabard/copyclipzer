@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// porte que `LigneDeMenu`, de quoi dessiner ; l'entrée complète se relit ici au
     /// moment de coller, d'épingler ou de supprimer.
     private var entreesDuPanneau: [String: ClipItem] = [:]
+    /// Les entrées de la liste de frappe, dictionnaire compris. La liste n'affiche
+    /// que les textes, mais la carte porte aussi les entrées du dictionnaire.
+    private var entreesDuPanneauFrappe: [String: ClipItem] = [:]
     /// Abonnement à la sélection du panneau de recherche. Gardé vivant par l'assemblage,
     /// comme celui d'`OverlayPanel` : sans cette référence, l'abonnement serait libéré à
     /// la sortie de la portée et l'aperçu ne suivrait plus jamais les flèches.
@@ -158,9 +161,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // brut n'écrit que `searchText`, le hash diffère de l'original, et l'historique
         // gagne un doublon à chaque collage.
         paster = Paster(store: store, capture: capture)
-        // La barre de frappe et le dictionnaire sont créés après le colleur : la barre
-        // insère par lui, et la fenêtre écrit dans la même base que l'historique.
-        barreDeFrappe = BarreDeFrappeControleur(store: store, reglages: reglages, paster: paster)
+        // Le panneau de liste pendant la frappe et la fenêtre du dictionnaire sont
+        // créés après le colleur : la liste insère par lui, et la fenêtre écrit dans
+        // la même base que l'historique.
+        barreDeFrappe = BarreDeFrappeControleur(reglages: reglages, paster: paster)
+        barreDeFrappe.filtrer = { [weak self] mot in self?.remplirLaListeDeFrappe(mot) }
+        barreDeFrappe.entreeDeLaLigne = { [weak self] identifiant in
+            self?.entreesDuPanneauFrappe[identifiant]
+        }
+        // Le clic sur une ligne de la liste de frappe insère son texte à la place du
+        // mot suivi, exactement comme Tab sur la première ligne.
+        barreDeFrappe.panneau.modele.onValider = { [weak self] identifiant, _ in
+            guard let self, let entree = self.entreesDuPanneauFrappe[identifiant] else { return }
+            self.barreDeFrappe.inserer(entree)
+        }
         fenetreDictionnaire = FenetreDictionnaire(store: store)
         overlay = OverlayPanel(model: model)
         recherchePanel = RecherchePanel(model: rechercheModel)
@@ -331,7 +345,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // relit jusqu'à cinq cents entrées vignettes comprises et pose une fenêtre, de
             // quoi dépasser le délai que macOS accorde au tap, qui le coupe alors
             // (`tapDisabledByTimeout`) et laisse filer les frappes suivantes sans nous.
-            onRaccourciGlobal: { [weak self] in DispatchQueue.main.async { self?.recherchePanel.afficher() } },
+            onRaccourciGlobal: { [weak self] in
+                DispatchQueue.main.async {
+                    self?.barreDeFrappe.masquer()
+                    self?.recherchePanel.afficher()
+                }
+            },
             // fn+Maj, au relâchement (voir `AccordFnMaj`). BASCULE et non ouverture seule,
             // comme le clic sur l'icône : un second accord ferme le panneau et rend le focus
             // (demandé le 2026-11-02). Renvoyé hors du callback pour la même raison que le
@@ -339,7 +358,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAccordFnMaj: { [weak self] in
                 guard let self, self.raccourciEnVigueurMaintenant?.estAccordFnMaj == true else { return }
                 journal.info("raccourci", "fn+Maj : bascule du panneau")
-                DispatchQueue.main.async { self.recherchePanel.basculer() }
+                DispatchQueue.main.async {
+                    self.barreDeFrappe.masquer()
+                    self.recherchePanel.basculer()
+                }
             },
             // L'état vivant, relu par le tap à chaque événement. Il n'a qu'un usage :
             // effacer la capture de Cmd-C et Cmd-X pendant que l'overlay est ouvert, où X
@@ -598,6 +620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if droit {
             afficherLeMenuDeLIcone()
         } else {
+            barreDeFrappe.masquer()
             recherchePanel.basculer()
         }
     }
@@ -675,6 +698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func ouvrirLeDictionnaire() {
+        barreDeFrappe.masquer()
         recherchePanel.masquer()
         fenetreDictionnaire.afficher()
     }
@@ -763,6 +787,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         rechercheModel.onChangerRaccourci = { [weak self] in
             guard let self else { return }
+            self.barreDeFrappe.masquer()
             self.recherchePanel.masquer()
             self.fenetreRaccourci.afficher(actuel: self.reglages.raccourci)
         }
@@ -822,13 +847,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Aucune charge utile n'est lue : seul `title`, déjà en base, s'affiche. C'est le même
     /// chemin pur et testé que l'ancien menu de barre.
     private func filtrer(_ requete: String) {
-        let entrees = journal.essayer("store", "recherche (\(requete.count) caractères)") {
-            try store.search(requete, limit: plafondDuMenu)
-        } ?? []
-        rechercheModel.lignes = elementsDuMenu(entrees: entrees, recherche: requete)
-        entreesDuPanneau = Dictionary(entrees.map { ($0.id, $0) },
-                                      uniquingKeysWith: { premier, _ in premier })
+        let (lignes, carte) = filtrerLesLignes(requete, modeFrappe: false)
+        rechercheModel.lignes = lignes
+        entreesDuPanneau = carte
         rechercheModel.index = 0
+    }
+
+    /// Remplit la liste de frappe avec le mot courant. Les deux interrupteurs de source
+    /// la gouvernent : couper le dictionnaire ou l'historique retire la source de la
+    /// liste, comme avant.
+    private func remplirLaListeDeFrappe(_ mot: String) {
+        let (lignes, carte) = filtrerLesLignes(mot, modeFrappe: true,
+                                               dictionnaire: reglages.suggestionsDictionnaire,
+                                               historique: reglages.suggestionsHistorique)
+        entreesDuPanneauFrappe = carte
+        barreDeFrappe.panneau.modele.requete = mot
+        barreDeFrappe.panneau.modele.lignes = lignes
+        barreDeFrappe.panneau.modele.index = 0
+    }
+
+    /// La liste commune au panneau fn+Maj et à la liste de frappe : le dictionnaire
+    /// d'abord, l'historique ensuite. En mode frappe, seuls les textes sont retenus :
+    /// on insère dans un champ, pas une image ni un fichier.
+    private func filtrerLesLignes(_ requete: String, modeFrappe: Bool,
+                                  dictionnaire: Bool = true,
+                                  historique: Bool = true) -> ([LigneDeMenu], [String: ClipItem])
+    {
+        let entreesDico = dictionnaire
+            ? (journal.essayer("store", "lecture du dictionnaire") {
+                try store.dictionnaireTout()
+            } ?? [])
+            : []
+        let lignesDico = lignesDictionnaire(entrees: entreesDico, recherche: requete,
+                                            plafond: plafondDuMenu)
+        var entreesHist = historique
+            ? (journal.essayer("store", "recherche (\(requete.count) caractères)") {
+                try store.search(requete, limit: plafondDuMenu)
+            } ?? [])
+            : []
+        if modeFrappe {
+            entreesHist = entreesHist.filter { $0.kind == .text || $0.kind == .rtf }
+        }
+        let lignesHist = elementsDuMenu(entrees: entreesHist, recherche: requete)
+        let lignes = Array((lignesDico + lignesHist).prefix(plafondDuMenu))
+
+        var carte = Dictionary(entreesHist.map { ($0.id, $0) },
+                               uniquingKeysWith: { premier, _ in premier })
+        for entree in entreesDico {
+            let identifiant = "dico:" + entree.id
+            carte[identifiant] = ClipItem(id: identifiant,
+                                          createdAt: entree.createdAt,
+                                          modifiedAt: entree.modifiedAt,
+                                          deviceID: "dictionnaire", kind: .text,
+                                          title: entree.motCle, searchText: entree.texte,
+                                          contentHash: identifiant,
+                                          byteSize: entree.texte.utf8.count,
+                                          sourceBundleID: nil, pinned: false, isRemote: false)
+        }
+        return (lignes, carte)
     }
 
     /// Applique les Réglages à chaud : exclusions de capture et taille d'historique. Appelé
@@ -903,6 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         rechercheModel.onOuvrirDictionnaire = { [weak self] in
             guard let self else { return }
+            self.barreDeFrappe.masquer()
             self.recherchePanel.masquer()
             self.fenetreDictionnaire.afficher()
         }
@@ -911,6 +988,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `searchText` est déjà en mémoire pour chaque ligne affichée.
         rechercheModel.onAjouterAuDictionnaire = { [weak self] identifiant in
             guard let self, let entree = self.entreesDuPanneau[identifiant] else { return }
+            self.barreDeFrappe.masquer()
             self.recherchePanel.masquer()
             self.fenetreDictionnaire.afficher(prefill: entree.searchText)
         }

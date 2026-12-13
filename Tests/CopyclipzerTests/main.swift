@@ -2518,17 +2518,20 @@ check("les sources du panneau sont lisibles",
       "rien lu dans RechercheView.swift ou RecherchePanel.swift")
 
 let corpsDeFiltrer = corpsDeMethode(sourceDuDelegue, apres: "private func filtrer(_ requete: String) {")
+let corpsDeLaListe = corpsDeMethode(sourceDuDelegue, apres: "private func filtrerLesLignes(")
 check("le corps de filtrer est isolable dans l'assemblage",
       !corpsDeFiltrer.isEmpty && corpsDeFiltrer.count < 600,
       "obtenu \(corpsDeFiltrer.count) caractères, la méthode a disparu ou son corps déborde")
 
 // L'ordre, le plafond et le filtrage viennent de la règle pure, pas d'un tri écrit sur
-// place dans le seul fichier hors de portée des tests.
+// place dans le seul fichier hors de portée des tests. Depuis la liste commune, la
+// construction vit dans `filtrerLesLignes`, partagée par le panneau fn+Maj et la liste
+// de frappe.
 check("le panneau prend ses lignes dans la règle pure",
-      corpsDeFiltrer.contains("elementsDuMenu(entrees: entrees, recherche: requete)"),
+      corpsDeLaListe.contains("elementsDuMenu(entrees: entreesHist, recherche: requete)"),
       "l'ordre et le filtrage seraient revenus dans l'assemblage")
 check("le panneau demande le plafond du fichier pur, et non un nombre écrit en dur",
-      corpsDeFiltrer.contains("store.search(requete, limit: plafondDuMenu)") && plafondDuMenu == 500,
+      corpsDeLaListe.contains("store.search(requete, limit: plafondDuMenu)") && plafondDuMenu == 500,
       "obtenu un plafond de \(plafondDuMenu), la valeur vivrait dans l'assemblage")
 
 // Le clic sur l'icône de barre ouvre le panneau ; c'est la seule surface permanente.
@@ -3500,7 +3503,9 @@ check("la détection du raccourci précède l'aiguillage du geste",
       "la machine verrait d'abord la frappe, et le geste pourrait l'avaler ou s'ouvrir dessus")
 
 check("l'assemblage branche le raccourci sur l'ouverture du panneau",
-      sourceDuDelegue.contains("onRaccourciGlobal: { [weak self] in DispatchQueue.main.async { self?.recherchePanel.afficher() } }"),
+      sourceDuDelegue.contains("onRaccourciGlobal: { [weak self] in")
+          && sourceDuDelegue.contains("self?.barreDeFrappe.masquer()")
+          && sourceDuDelegue.contains("DispatchQueue.main.async {\n                    self?.barreDeFrappe.masquer()\n                    self?.recherchePanel.afficher()"),
       "le panneau ne s'ouvrirait jamais par le raccourci, ou s'ouvrirait DANS le callback du tap")
 check("l'assemblage donne au tap le raccourci vivant des réglages",
       sourceDuDelegue.contains("raccourciGlobal: { [weak self] in self?.raccourciEnVigueurMaintenant?.combinaison }"),
@@ -4337,7 +4342,7 @@ do {
     // Demandé le 2026-11-02, après le premier essai : « quand je réappuie sur fn+Maj, ça
     // doit fermer ». Bascule, comme le clic sur l'icône, et non ouverture seule.
     check("fn+Maj bascule le panneau : un second accord le ferme",
-          sourceDuDelegue.contains("DispatchQueue.main.async { self.recherchePanel.basculer() }"),
+          sourceDuDelegue.contains("self.recherchePanel.basculer()"),
           "un second fn+Maj laisserait le panneau ouvert")
 }
 
@@ -4644,6 +4649,29 @@ do {
           motDeTravail(buffer: "e", champ: String(repeating: "a", count: 100) + "e") == "e")
     check("un fragment qui commence par un symbole de terminal est ignoré",
           motDeTravail(buffer: "e", champ: ">me") == "e")
+}
+
+section("Liste · dictionnaire et historique", attendu: 7)
+do {
+    let dico = [
+        DictionnaireEntree(id: "d1", motCle: "adresse",
+                           texte: "12 rue des Lilas, 75000 Paris", createdAt: 0, modifiedAt: 10),
+        DictionnaireEntree(id: "d2", motCle: "iban",
+                           texte: "FR76 3000 4000 0300", createdAt: 0, modifiedAt: 20),
+    ]
+    let lignes = lignesDictionnaire(entrees: dico, recherche: "adr", plafond: 10)
+    check("le dictionnaire est filtré par sous-chaîne",
+          lignes.count == 1 && lignes[0].id == "dico:d1")
+    check("la ligne du dictionnaire porte l'icône du livre", lignes[0].icone == "book.closed")
+    check("la ligne du dictionnaire est marquée", lignes[0].estDictionnaire)
+    check("le titre montre le raccourci et le début du texte",
+          lignes[0].titre.hasPrefix("adresse · "), "obtenu \(lignes[0].titre)")
+    let toutes = lignesDictionnaire(entrees: dico, recherche: "", plafond: 10)
+    check("toutes les entrées passent quand la recherche est vide", toutes.count == 2)
+    let parTexte = lignesDictionnaire(entrees: dico, recherche: "lilas", plafond: 10)
+    check("une recherche par le texte trouve l'entrée", parTexte.first?.id == "dico:d1")
+    check("le plafond est respecté",
+          lignesDictionnaire(entrees: dico, recherche: "", plafond: 1).count == 1)
 }
 
 verifierLesSections()
