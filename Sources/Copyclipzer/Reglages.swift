@@ -25,6 +25,7 @@ final class Reglages: ObservableObject {
         static let modePartage = "modePartageEcran"
         static let sourceDictionnaire = "barreSourceDictionnaire"
         static let sourceHistorique = "barreSourceHistorique"
+        static let iconeMasquee = "iconeMasquee"
     }
 
     @Published var tailleHistorique: Int {
@@ -87,6 +88,12 @@ final class Reglages: ObservableObject {
         didSet { defaults.set(suggestionsHistorique, forKey: Cle.sourceHistorique) }
     }
 
+    /// L'icône de la barre des menus est-elle retirée ? Faux par défaut. Masquée, le panneau
+    /// reste joignable par le raccourci d'ouverture, ou en relançant l'application.
+    @Published var iconeMasquee: Bool {
+        didSet { defaults.set(iconeMasquee, forKey: Cle.iconeMasquee) }
+    }
+
     private init() {
         let brut = defaults.object(forKey: Cle.taille) as? Int ?? 1000
         tailleHistorique = tailleHistoriqueBornee(brut)
@@ -102,6 +109,7 @@ final class Reglages: ObservableObject {
         modePartageEcran = defaults.object(forKey: Cle.modePartage) as? Bool ?? false
         suggestionsDictionnaire = defaults.object(forKey: Cle.sourceDictionnaire) as? Bool ?? true
         suggestionsHistorique = defaults.object(forKey: Cle.sourceHistorique) as? Bool ?? true
+        iconeMasquee = defaults.bool(forKey: Cle.iconeMasquee)
     }
 
     private static func lireRaccourci(_ defaults: UserDefaults) -> RaccourciDOuverture? {

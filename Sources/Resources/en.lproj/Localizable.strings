@@ -207,3 +207,6 @@
 
 /* Panel: book button on a line. */
 "dictionnaire.ajouter_au_dictionnaire" = "Add to the dictionary";
+
+/* Menu reglages : retire l'icone de la barre des menus. */
+"reglages.icone.masquer" = "Hide the menu bar icon";
