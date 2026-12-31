@@ -58,6 +58,7 @@ final class RechercheModel: ObservableObject {
     /// Le filtre de secrets (Gitleaks), actif par défaut. Il vit avec la capture, pas
     /// avec la barre, mais il se règle depuis le même menu.
     @Published var filtreSecrets = true
+    @Published var iconeMasquee = false
 
     var onChoisirTaille: ((Int) -> Void)?
     var onChoisirRetention: ((Int) -> Void)?
@@ -73,6 +74,10 @@ final class RechercheModel: ObservableObject {
     var onBasculerSourceHistorique: (() -> Void)?
     var onBasculerFiltreSecrets: (() -> Void)?
     var onOuvrirDictionnaire: (() -> Void)?
+    var onBasculerIcone: (() -> Void)?
+    /// Les entrées du menu de l'icône, reprises ici : icône masquée, ce menu n'existe plus.
+    var onAfficherJournal: (() -> Void)?
+    var onQuitter: (() -> Void)?
     /// L'identifiant d'une ligne de l'historique à enregistrer dans le dictionnaire.
     var onAjouterAuDictionnaire: ((String) -> Void)?
 
@@ -389,6 +394,11 @@ struct RechercheView: View {
                 ))
                 Button(l10n("menu.dictionnaire")) { model.onOuvrirDictionnaire?() }
 
+                Toggle(l10n("reglages.icone.masquer"), isOn: Binding(
+                    get: { model.iconeMasquee },
+                    set: { _ in model.onBasculerIcone?() }
+                ))
+
                 Picker(l10n("reglages.section.raccourci"), selection: Binding(
                     get: { model.raccourciActif },
                     set: { model.onChoisirRaccourci?($0) }
@@ -413,6 +423,9 @@ struct RechercheView: View {
 
                 Divider()
                 Button(l10n("action.tout_sauf_epingles")) { model.onSupprimerSaufEpingles?() }
+                Divider()
+                Button(l10n("menu.afficher_journal")) { model.onAfficherJournal?() }
+                Button(l10n("menu.quitter")) { model.onQuitter?() }
             } label: {
                 Image(systemName: "gearshape").font(.system(size: 13))
             }

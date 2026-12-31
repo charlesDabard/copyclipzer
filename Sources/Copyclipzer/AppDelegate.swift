@@ -621,6 +621,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // panneau de recherche, le droit (ou Ctrl-clic) ouvre un petit menu de secours.
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         mettreAJourLIndicateurDuModePartage()
+        appliquerLaVisibiliteDeLIcone()
+    }
+
+    private func appliquerLaVisibiliteDeLIcone() {
+        statusItem.isVisible = !reglages.iconeMasquee
+    }
+
+    /// Relancer l'application ouvre le panneau : le filet quand l'icône est masquée.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        recherchePanel?.afficher()
+        return false
     }
 
     @objc private func iconeCliquee() {
@@ -855,7 +866,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// donc aucun chemin de fermeture n'oublie de ranger l'aperçu.
     private func brancherLApercuDuPanneauDeRecherche() {
         recherchePanel.onMasquer = { [weak self] in self?.apercu.masquer() }
-        recherchePanel.cadreIcone = { [weak self] in self?.statusItem.button?.window?.frame }
+        recherchePanel.cadreIcone = { [weak self] in self?.statusItem.isVisible == true ? self?.statusItem.button?.window?.frame : nil }
         recherchePanel.onAffiche = { [weak self] in
             self?.rafraichirLApercuDeLaRecherche()
             self?.rechercheModel.ouvertureAuDemarrage = LoginItem.actif
@@ -1005,6 +1016,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rechercheModel.onBasculerFiltreSecrets = { [weak self] in
             self?.basculerLeFiltreDeSecrets()
         }
+        rechercheModel.onBasculerIcone = { [weak self] in
+            guard let self else { return }
+            self.reglages.iconeMasquee.toggle()
+            self.rechercheModel.iconeMasquee = self.reglages.iconeMasquee
+            self.appliquerLaVisibiliteDeLIcone()
+            journal.info("reglages", "icône de barre \(self.reglages.iconeMasquee ? "masquée" : "affichée")")
+        }
+        rechercheModel.onAfficherJournal = { [weak self] in
+            self?.recherchePanel.masquer()
+            self?.afficherLeJournal()
+        }
+        rechercheModel.onQuitter = { NSApp.terminate(nil) }
         rechercheModel.onOuvrirDictionnaire = { [weak self] in
             guard let self else { return }
             self.barreDeFrappe.masquer()
@@ -1038,6 +1061,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rechercheModel.sourceDictionnaire = reglages.suggestionsDictionnaire
         rechercheModel.sourceHistorique = reglages.suggestionsHistorique
         rechercheModel.filtreSecrets = reglages.filtrerSecrets
+        rechercheModel.iconeMasquee = reglages.iconeMasquee
 
         var vus = Set<String>()
         var apps: [AppExcluable] = []

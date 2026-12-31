@@ -207,3 +207,6 @@
 
 /* Panneau : bouton livre d'une ligne. */
 "dictionnaire.ajouter_au_dictionnaire" = "Ajouter au dictionnaire";
+
+/* Menu reglages : retire l'icone de la barre des menus. */
+"reglages.icone.masquer" = "Masquer l'icône de la barre des menus";
